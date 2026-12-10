@@ -1,0 +1,14 @@
+.next/
+node_modules/
+coverage/
+playwright-report/
+test-results/
+__pycache__/
+*.py[cod]
+data/raw/
+data/staging/
+.env
+.env.*
+!.env.example
+npm-debug.log*
+*.tsbuildinfo

@@ -1,0 +1,90 @@
+{
+  "source": {
+    "title": "Foodgrains Bulletin for May 2026",
+    "edition": "May 2026",
+    "url": "https://dfpd.gov.in/WriteReadData/FoodBulletinUploadDocuments/8e362a0a-a5b9-45e1-9956-131f4a9c8755_Foodgrains%20Bulletin%20For%20May,%202026.pdf",
+    "sha256": "78d1826eb3443bfaf908f91b56f028ed3c6cef92abbf19761748c698086a4409",
+    "retrievedOn": "2026-12-10",
+    "publicationDate": null,
+    "pdfModifiedDate": "2026-06-10",
+    "printedPage": 15,
+    "pdfPage": 18,
+    "unit": "thousand tons",
+    "tablePeriodLabel": "Offtake and Distribution of foodgrains for 2026-27 as against the allocation for the month of May, 2026 under NFSA",
+    "contentsPeriodLabel": "2025-26",
+    "periodStatus": "conflicting",
+    "distributionDefinitionStatus": "unresolved",
+    "reuseStatus": "unverified",
+    "datasetStatus": "demonstration excerpt only",
+    "stateRowsInSource": 36,
+    "extractedStateRows": 3
+  },
+  "rows": [
+    {
+      "sourceRowNumber": "1",
+      "stateLabel": "Andhra Pradesh",
+      "stateCode": null,
+      "allocation": {
+        "aay": "31.796",
+        "phh": "122.352",
+        "tideOver": "1.839",
+        "total": "155.987"
+      },
+      "offtake": {
+        "aay": "31.796",
+        "phh": "122.352",
+        "tideOver": "3.678",
+        "total": "157.826"
+      },
+      "distribution": {
+        "aay": "28.887",
+        "phh": "116.162",
+        "total": "145.049"
+      }
+    },
+    {
+      "sourceRowNumber": "4",
+      "stateLabel": "Bihar",
+      "stateCode": null,
+      "allocation": {
+        "aay": "87.535",
+        "phh": "373.057",
+        "tideOver": "0.000",
+        "total": "460.592"
+      },
+      "offtake": {
+        "aay": "103.324",
+        "phh": "544.486",
+        "tideOver": "0.000",
+        "total": "647.809"
+      },
+      "distribution": {
+        "aay": "26.190",
+        "phh": "136.958",
+        "total": "163.148"
+      }
+    },
+    {
+      "sourceRowNumber": "7",
+      "stateLabel": "Goa",
+      "stateCode": null,
+      "allocation": {
+        "aay": "0.437",
+        "phh": "2.430",
+        "tideOver": "2.054",
+        "total": "4.920"
+      },
+      "offtake": {
+        "aay": "0.334",
+        "phh": "1.832",
+        "tideOver": "2.941",
+        "total": "5.107"
+      },
+      "distribution": {
+        "aay": "0.008",
+        "phh": "0.042",
+        "total": "0.050"
+      }
+    }
+  ]
+}
