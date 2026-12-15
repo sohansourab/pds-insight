@@ -59,6 +59,7 @@ describe("API error responses by data mode", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.stubEnv("PDS_DATA_MODE", "postgres");
     vi.stubEnv("DATABASE_URL", "");
+    vi.stubEnv("DATABASE_URL_POOLED", "");
 
     for (const response of [
       await observationsGET(request("/api/v1/observations")),

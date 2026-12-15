@@ -81,11 +81,20 @@ const OBSERVATION_SELECT = `
   JOIN source_versions sv ON sv.id = o.source_version_id
 `;
 
-function getPool(): Pool {
-  const connectionString = process.env.DATABASE_URL;
+export function resolveRuntimeDatabaseUrl(
+  env: Record<string, string | undefined> = process.env,
+): string {
+  const connectionString = env.DATABASE_URL_POOLED || env.DATABASE_URL;
   if (!connectionString) {
-    throw new DataSourceNotReadyError("DATABASE_URL is required when PDS_DATA_MODE=postgres.");
+    throw new DataSourceNotReadyError(
+      "DATABASE_URL (or DATABASE_URL_POOLED) is required when PDS_DATA_MODE=postgres.",
+    );
   }
+  return connectionString;
+}
+
+function getPool(): Pool {
+  const connectionString = resolveRuntimeDatabaseUrl();
 
   globalForPool.pdsPool ??= new Pool({
     connectionString,
