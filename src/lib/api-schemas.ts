@@ -2,13 +2,31 @@ import { z } from "zod";
 import {
   categorySchema,
   measureSchema,
-  observationSchema,
   windowTypeSchema,
 } from "@/lib/types";
 
-export const apiObservationSchema = observationSchema.safeExtend({
+export const apiObservationSchema = z.object({
+  id: z.string().min(1),
+  stateLabel: z.string().min(1),
   normalizedStateKey: z.string().min(1),
+  stateCode: z.string().nullable(),
+  scheme: z.string().min(1),
+  beneficiaryCategory: categorySchema,
+  measure: measureSchema,
+  originalQuantity: z.string().nullable(),
+  originalUnit: z.string().min(1),
+  normalizedQuantity: z.string().nullable(),
+  normalizedUnit: z.string().nullable(),
+  reportingPeriodLabel: z.string().min(1),
   windowType: windowTypeSchema,
+  reportingPeriodStatus: z.enum(["conflicting", "confirmed", "unknown"]),
+  measureDefinitionStatus: z.enum(["source-defined", "unresolved"]),
+  sourceEdition: z.string().min(1),
+  sourceUrl: z.url(),
+  printedPage: z.number().int().positive(),
+  pdfPage: z.number().int().positive(),
+  sourceRowNumber: z.string().min(1),
+  validationStatus: z.enum(["validated", "provisional", "quarantined"]),
   materialIssueCount: z.number().int().nonnegative(),
 });
 
@@ -86,6 +104,27 @@ export const periodsApiSchema = z.object({
 export const severityClassSchema = z.enum(["rounding", "material", "informational", "missing"]);
 export const issueCategorySchema = z.enum(["within_edition", "cross_edition", "missing"]);
 
+const issueDetailSchema = z.object({
+  edition: z.string().min(1),
+  issueCode: z.enum([
+    "aggregate_total_mismatch",
+    "row_component_total_mismatch",
+    "cumulative_monthly_delta_mismatch",
+  ]),
+  category: z.literal("within_edition").or(z.literal("cross_edition")),
+  severityClass: severityClassSchema,
+  windowType: windowTypeSchema,
+  stateLabel: z.string().min(1),
+  sourceRowNumber: z.string().nullable(),
+  measure: measureSchema,
+  beneficiaryCategory: categorySchema.nullable(),
+  column: z.string().min(1),
+  printedValue: z.string().nullable(),
+  computedValue: z.string().nullable(),
+  difference: z.string().min(1),
+  unit: z.string().min(1),
+});
+
 export const qualityApiSchema = z.object({
   mode: z.literal("postgres"),
   editions: z.array(z.object({
@@ -106,25 +145,8 @@ export const qualityApiSchema = z.object({
     notComparable: z.number().int().nonnegative(),
     comparisons: z.number().int().nonnegative(),
   }),
-  materialIssues: z.array(z.object({
-    edition: z.string().min(1),
-    issueCode: z.enum([
-      "aggregate_total_mismatch",
-      "row_component_total_mismatch",
-      "cumulative_monthly_delta_mismatch",
-    ]),
-    category: z.literal("within_edition").or(z.literal("cross_edition")),
-    windowType: windowTypeSchema,
-    stateLabel: z.string().min(1),
-    sourceRowNumber: z.string().nullable(),
-    measure: measureSchema,
-    beneficiaryCategory: categorySchema.nullable(),
-    column: z.string().min(1),
-    printedValue: z.string().nullable(),
-    computedValue: z.string().nullable(),
-    difference: z.string().min(1),
-    unit: z.string().min(1),
-  })),
+  materialIssues: z.array(issueDetailSchema),
+  crossEditionIssues: z.array(issueDetailSchema),
 });
 
 export const healthApiSchema = z.object({

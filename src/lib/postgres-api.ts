@@ -228,11 +228,12 @@ function subtractThousandths(left: string, right: string): string {
   return `${sign}${magnitude / 1000n}.${String(magnitude % 1000n).padStart(3, "0")}`;
 }
 
-async function getMaterialIssues() {
+async function getNumericIssueDetails() {
   const result = await getPostgresPool().query<{
     edition_label: string;
     issue_code: string;
     issue_category: string;
+    severity_class: "rounding" | "material";
     source_row_number: string | null;
     issue_context: Record<string, unknown>;
     linked_state_label: string | null;
@@ -246,6 +247,7 @@ async function getMaterialIssues() {
       sv.edition_label,
       vi.issue_code,
       vi.issue_category,
+      vi.severity_class,
       vi.source_row_number,
       vi.issue_context,
       linked.original_state_label AS linked_state_label,
@@ -274,7 +276,7 @@ async function getMaterialIssues() {
         AND x.measure = vi.issue_context->>'measure'
         AND (vi.source_row_number IS NULL OR x.source_row_number = vi.source_row_number)
     ) calculations ON true
-    WHERE vi.severity_class='material'
+    WHERE vi.severity_class IN ('material','rounding')
       AND vi.issue_code IN (
         'aggregate_total_mismatch',
         'row_component_total_mismatch',
@@ -328,6 +330,7 @@ async function getMaterialIssues() {
         | "row_component_total_mismatch"
         | "cumulative_monthly_delta_mismatch",
       category: row.issue_category as "within_edition" | "cross_edition",
+      severityClass: row.severity_class,
       windowType: tableKind === "cumulative" ? "cumulative" as const : "month" as const,
       stateLabel,
       sourceRowNumber: row.source_row_number,
@@ -345,7 +348,7 @@ async function getMaterialIssues() {
 export async function getPostgresApiQuality() {
   assertPostgresMode();
   const pool = getPostgresPool();
-  const [editionResult, issueResult, runResult, materialIssues] = await Promise.all([
+  const [editionResult, issueResult, runResult, issueDetails] = await Promise.all([
     pool.query<{ id: string; edition_label: string } & QueryResultRow>(`
       SELECT sv.id::text, sv.edition_label
       FROM source_versions sv
@@ -376,7 +379,7 @@ export async function getPostgresApiQuality() {
       JOIN source_versions sv ON sv.id=ir.source_version_id
       ORDER BY sv.id
     `),
-    getMaterialIssues(),
+    getNumericIssueDetails(),
   ]);
 
   const editions = editionResult.rows.map((row) => ({
@@ -417,6 +420,8 @@ export async function getPostgresApiQuality() {
       notComparable += asCount(counts.notComparable);
     }
   }
+  const materialIssues = issueDetails.filter((issue) => issue.severityClass === "material");
+  const crossEditionIssues = issueDetails.filter((issue) => issue.category === "cross_edition");
   return {
     mode: "postgres" as const,
     editions,
@@ -429,6 +434,7 @@ export async function getPostgresApiQuality() {
       comparisons: matches + mismatches + notComparable,
     },
     materialIssues,
+    crossEditionIssues,
   };
 }
 

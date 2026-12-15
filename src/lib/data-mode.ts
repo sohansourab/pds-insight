@@ -6,7 +6,7 @@ const dataModeSchema = z.enum(["demo", "local-review", "postgres"]);
 export type DataMode = z.infer<typeof dataModeSchema>;
 
 export function getDataMode(): DataMode {
-  const parsed = dataModeSchema.safeParse(process.env.PDS_DATA_MODE ?? "demo");
+  const parsed = dataModeSchema.safeParse(process.env.PDS_DATA_MODE ?? "postgres");
   if (!parsed.success) {
     throw new DataModeError(
       "PDS_DATA_MODE must be one of: demo, local-review, postgres.",
