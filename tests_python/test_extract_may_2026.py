@@ -2,12 +2,14 @@ import shutil
 import subprocess
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from scripts.extract_may_2026_state_table import (
     EXPECTED_HISTORY_TITLE,
     EXPECTED_SHA256,
     EXPECTED_TITLE,
     TableExtractionError,
+    extract_page_text,
     parse_numeric_fields,
     parse_historical_summary_text,
     parse_state_table_text,
@@ -51,6 +53,28 @@ class TableGuardTests(unittest.TestCase):
                 "** During 2025-26 Offtake under TPDS & OWS period note"
             )
 
+    def test_extract_page_text_uses_argument_array_and_utf8(self):
+        completed = subprocess.CompletedProcess(
+            args=[], returncode=0, stdout="Andhra Pradesh \u2013 31.796\n", stderr=""
+        )
+        with mock.patch(
+            "scripts.extract_may_2026_state_table.subprocess.run",
+            return_value=completed,
+        ) as run:
+            text = extract_page_text("pdftotext", 18, Path("bulletin.pdf"))
+
+        self.assertIn("Andhra Pradesh", text)
+        args, kwargs = run.call_args
+        self.assertEqual(
+            args[0],
+            ["pdftotext", "-f", "18", "-l", "18", "-raw", "bulletin.pdf", "-"],
+        )
+        self.assertNotIn("shell", kwargs)
+        self.assertTrue(kwargs["capture_output"])
+        self.assertTrue(kwargs["text"])
+        self.assertEqual(kwargs["encoding"], "utf-8")
+        self.assertEqual(kwargs["errors"], "replace")
+
     @unittest.skipUnless(
         Path("data/raw").joinpath(f"may-2026-{EXPECTED_SHA256[:12]}.pdf").is_file()
         and shutil.which("pdftotext"),
@@ -72,6 +96,8 @@ class TableGuardTests(unittest.TestCase):
             check=True,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=30,
         )
         parsed = parse_state_table_text(result.stdout)
@@ -101,6 +127,8 @@ class TableGuardTests(unittest.TestCase):
             check=True,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=30,
         )
         parsed = parse_historical_summary_text(result.stdout)

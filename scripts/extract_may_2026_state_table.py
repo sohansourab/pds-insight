@@ -401,6 +401,19 @@ def _write_once(path: Path, content: str) -> None:
         temporary_path.unlink(missing_ok=True)
 
 
+def extract_page_text(pdftotext: str, page: int, pdf_path: Path) -> str:
+    result = subprocess.run(
+        [pdftotext, "-f", str(page), "-l", str(page), "-raw", str(pdf_path), "-"],
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=30,
+    )
+    return result.stdout
+
+
 def extract_reviewed_tables(data_dir: Path) -> dict[str, Any]:
     raw_dir = data_dir / "raw"
     staging_dir = data_dir / "staging"
@@ -416,22 +429,10 @@ def extract_reviewed_tables(data_dir: Path) -> dict[str, Any]:
     pdftotext = shutil.which("pdftotext")
     if not pdftotext:
         raise RuntimeError("pdftotext is required to extract the reviewed table.")
-    result = subprocess.run(
-        [pdftotext, "-f", "18", "-l", "18", "-raw", str(pdf_path), "-"],
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=30,
+    extracted = parse_state_table_text(extract_page_text(pdftotext, 18, pdf_path))
+    historical_summary = parse_historical_summary_text(
+        extract_page_text(pdftotext, 17, pdf_path)
     )
-    extracted = parse_state_table_text(result.stdout)
-    history_result = subprocess.run(
-        [pdftotext, "-f", "17", "-l", "17", "-raw", str(pdf_path), "-"],
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
-    historical_summary = parse_historical_summary_text(history_result.stdout)
     source_report = _latest_source_report(staging_dir)
     retrieved_at = source_report.get("retrieved_at")
     if not isinstance(retrieved_at, str) or len(retrieved_at) < 10:
