@@ -415,7 +415,7 @@ def load_editions(config_path: Path) -> list[dict[str, Any]]:
 
 def _latest_source_report(staging_dir: Path, edition: dict[str, Any]) -> dict[str, Any]:
     pattern = f"{edition['slug']}-{edition['sha256'][:12]}-*.json"
-    for report_path in sorted(staging_dir.glob(pattern), reverse=True):
+    for report_path in sorted(staging_dir.glob(pattern)):
         try:
             report = json.loads(report_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):

@@ -83,7 +83,33 @@ def parse_pdf_info(pdf_path: Path) -> dict[str, str | None]:
     }
 
 
-def retrieve_bulletin(url: str, edition: str, data_dir: Path) -> dict[str, Any]:
+def verify_pinned_pdf(
+    edition: str,
+    actual_sha256: str,
+    actual_bytes: int,
+    expected_sha256: str,
+    expected_bytes: int,
+) -> None:
+    if actual_bytes != expected_bytes:
+        raise ValueError(
+            f"Pinned size mismatch for {edition}: expected {expected_bytes} bytes, "
+            f"found {actual_bytes}; refusing to stage the edition."
+        )
+    if actual_sha256 != expected_sha256:
+        raise ValueError(
+            f"Pinned SHA-256 mismatch for {edition}: expected {expected_sha256}, "
+            f"found {actual_sha256}; refusing to stage the edition. "
+            "The pinned value was not changed."
+        )
+
+
+def retrieve_bulletin(
+    url: str,
+    edition: str,
+    data_dir: Path,
+    expected_sha256: str | None = None,
+    expected_bytes: int | None = None,
+) -> dict[str, Any]:
     validate_source_url(url)
     request = Request(
         url,
@@ -109,6 +135,10 @@ def retrieve_bulletin(url: str, edition: str, data_dir: Path) -> dict[str, Any]:
         raise ValueError("Response did not contain a PDF file.")
 
     digest = hashlib.sha256(content).hexdigest()
+    if (expected_sha256 is None) != (expected_bytes is None):
+        raise ValueError("Pinned SHA-256 and byte count must be provided together.")
+    if expected_sha256 is not None and expected_bytes is not None:
+        verify_pinned_pdf(edition, digest, len(content), expected_sha256, expected_bytes)
     slug = safe_slug(edition)
     raw_dir = data_dir / "raw"
     staging_dir = data_dir / "staging"
@@ -194,17 +224,58 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--data-dir", default=os.environ.get("PDS_DATA_DIR", "data")
     )
+    parser.add_argument(
+        "--all-configured",
+        action="store_true",
+        help="retrieve all editions from config/editions.json with pinned hash checks",
+    )
     args = parser.parse_args(argv)
-    if not args.url:
-        parser.error("Provide --url or set PDS_BULLETIN_URL.")
+    config_path = Path(__file__).resolve().parents[1] / "config" / "editions.json"
 
     try:
-        report = retrieve_bulletin(args.url, args.edition, Path(args.data_dir))
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        editions = config.get("editions", [])
+        if args.all_configured:
+            if args.url:
+                raise ValueError("Do not pass --url with --all-configured.")
+            reports = [
+                retrieve_bulletin(
+                    edition["sourceUrl"],
+                    edition["editionLabel"],
+                    Path(args.data_dir),
+                    edition["sha256"],
+                    edition["bytes"],
+                )
+                for edition in editions
+            ]
+        else:
+            edition = next(
+                (item for item in editions if item["editionLabel"] == args.edition),
+                None,
+            )
+            if edition is None:
+                raise ValueError(
+                    f"Edition {args.edition!r} is not in the pinned config; "
+                    "only configured May-Sep 2026 editions may be ingested."
+                )
+            if args.url and args.url != edition["sourceUrl"]:
+                raise ValueError(
+                    f"URL does not match the pinned URL for {args.edition}; refusing ingestion."
+                )
+            reports = [
+                retrieve_bulletin(
+                    edition["sourceUrl"],
+                    edition["editionLabel"],
+                    Path(args.data_dir),
+                    edition["sha256"],
+                    edition["bytes"],
+                )
+            ]
     except (OSError, RuntimeError, URLError, ValueError, subprocess.SubprocessError) as error:
         print(f"Ingestion failed: {error}", file=sys.stderr)
         return 1
 
-    print(json.dumps(report, indent=2))
+    print(json.dumps(reports if args.all_configured else reports[0], indent=2))
     return 0
 
 

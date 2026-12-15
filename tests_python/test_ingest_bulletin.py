@@ -1,6 +1,6 @@
 import unittest
 
-from scripts.ingest_bulletin import safe_slug, validate_source_url
+from scripts.ingest_bulletin import safe_slug, validate_source_url, verify_pinned_pdf
 
 
 class SourceUrlTests(unittest.TestCase):
@@ -32,6 +32,18 @@ class SourceUrlTests(unittest.TestCase):
         self.assertEqual(safe_slug("May 2026"), "may-2026")
         with self.assertRaises(ValueError):
             safe_slug("///")
+
+    def test_pinned_hash_mismatch_fails_without_adapting_expected_value(self):
+        expected = "a" * 64
+        actual = "b" * 64
+        with self.assertRaisesRegex(ValueError, "Pinned SHA-256 mismatch") as raised:
+            verify_pinned_pdf("May 2026", actual, 123, expected, 123)
+        self.assertIn(expected, str(raised.exception))
+        self.assertIn(actual, str(raised.exception))
+
+    def test_pinned_size_mismatch_fails_before_staging(self):
+        with self.assertRaisesRegex(ValueError, "Pinned size mismatch"):
+            verify_pinned_pdf("May 2026", "a" * 64, 124, "a" * 64, 123)
 
 
 if __name__ == "__main__":
