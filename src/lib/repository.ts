@@ -121,6 +121,40 @@ function toObservation(row: DatabaseObservationRow): Observation {
   });
 }
 
+export function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, (character) => `\\${character}`);
+}
+
+export function buildObservationFilterClauses(filters: ObservationFilter) {
+  const values: Array<string | number> = [];
+  const clauses = ["o.validation_status IN ('validated', 'provisional')"];
+  if (filters.state) {
+    values.push(`%${escapeLikePattern(filters.state)}%`);
+    clauses.push(`g.original_label ILIKE $${values.length} ESCAPE '\\'`);
+  }
+  if (filters.measure) {
+    values.push(filters.measure);
+    clauses.push(`o.measure = $${values.length}`);
+  }
+  if (filters.category) {
+    values.push(filters.category);
+    clauses.push(`o.beneficiary_category = $${values.length}`);
+  }
+  if (filters.period) {
+    values.push(filters.period);
+    clauses.push(`o.period_label_original = $${values.length}`);
+  }
+  if (filters.sourceEdition) {
+    values.push(filters.sourceEdition);
+    clauses.push(`sv.edition_label = $${values.length}`);
+  }
+  if (filters.scheme) {
+    values.push(filters.scheme);
+    clauses.push(`s.scheme_code = $${values.length}`);
+  }
+  return { clauses, values };
+}
+
 export async function getObservations(
   filters: ObservationFilter = { limit: 50 },
 ): Promise<Observation[]> {
@@ -143,32 +177,7 @@ export async function getObservations(
       .slice(0, filters.limit);
   }
 
-  const values: Array<string | number> = [];
-  const clauses = ["o.validation_status IN ('validated', 'provisional')"];
-  if (filters.state) {
-    values.push(`%${filters.state}%`);
-    clauses.push(`g.original_label ILIKE $${values.length}`);
-  }
-  if (filters.measure) {
-    values.push(filters.measure);
-    clauses.push(`o.measure = $${values.length}`);
-  }
-  if (filters.category) {
-    values.push(filters.category);
-    clauses.push(`o.beneficiary_category = $${values.length}`);
-  }
-  if (filters.period) {
-    values.push(filters.period);
-    clauses.push(`o.period_label_original = $${values.length}`);
-  }
-  if (filters.sourceEdition) {
-    values.push(filters.sourceEdition);
-    clauses.push(`sv.edition_label = $${values.length}`);
-  }
-  if (filters.scheme) {
-    values.push(filters.scheme);
-    clauses.push(`s.scheme_code = $${values.length}`);
-  }
+  const { clauses, values } = buildObservationFilterClauses(filters);
   values.push(filters.limit);
 
   const result = await getPool().query<DatabaseObservationRow>(
