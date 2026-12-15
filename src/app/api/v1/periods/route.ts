@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { apiErrorFromUnknown } from "@/lib/api-errors";
 import { getAvailablePeriods } from "@/lib/repository";
 
 export async function GET() {
@@ -6,10 +7,10 @@ export async function GET() {
     const periods = await getAvailablePeriods();
     return NextResponse.json({ count: periods.length, periods });
   } catch (error) {
-    console.error("Reporting period query failed.", error);
-    return NextResponse.json(
-      { error: "Unable to read reporting periods from the configured dataset." },
-      { status: 500 },
+    return apiErrorFromUnknown(
+      error,
+      "Reporting period query",
+      "Unable to read reporting periods from the configured dataset.",
     );
   }
 }

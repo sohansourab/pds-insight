@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DataErrorState } from "@/components/data-error-state";
 import { PageHeading } from "@/components/page-heading";
 import { StateExplorer } from "@/components/state-explorer";
 import { demoDataset, getDemoObservations, observationsToRows } from "@/lib/demo-data";
@@ -8,13 +9,38 @@ import { getDatasetSummary } from "@/lib/repository";
 
 export const dynamic = "force-dynamic";
 
+async function loadOverviewData() {
+  try {
+    const mode = getDataMode();
+    const summary = await getDatasetSummary();
+    const localDataset = mode === "local-review" ? await getLocalReviewDataset() : null;
+    const rows = mode === "demo"
+      ? observationsToRows(getDemoObservations())
+      : localDataset?.rows ?? [];
+    return { ok: true as const, data: { mode, summary, localDataset, rows } };
+  } catch (error) {
+    console.error("Overview page data load failed.", error);
+    return { ok: false as const, error };
+  }
+}
+
 export default async function OverviewPage() {
-  const mode = getDataMode();
-  const summary = await getDatasetSummary();
-  const localDataset = mode === "local-review" ? await getLocalReviewDataset() : null;
-  const rows = mode === "demo"
-    ? observationsToRows(getDemoObservations())
-    : localDataset?.rows ?? [];
+  const result = await loadOverviewData();
+
+  if (!result.ok) {
+    return (
+      <>
+        <PageHeading
+          eyebrow="Evidence-first analytics"
+          title="Public distribution, clearly reported."
+          description="Inspect official source values while keeping unresolved definitions, periods, and validation status visible."
+        />
+        <DataErrorState error={result.error} />
+      </>
+    );
+  }
+
+  const { mode, summary, localDataset, rows } = result.data;
 
   return (
     <>

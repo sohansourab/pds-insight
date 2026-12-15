@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { DataErrorState } from "@/components/data-error-state";
 import { PageHeading } from "@/components/page-heading";
 import { StateExplorer } from "@/components/state-explorer";
 import { getDemoObservations, observationsToRows } from "@/lib/demo-data";
@@ -9,12 +10,37 @@ export const metadata: Metadata = { title: "State / UT explorer" };
 
 export const dynamic = "force-dynamic";
 
+async function loadExplorerData() {
+  try {
+    const mode = getDataMode();
+    const localDataset = mode === "local-review" ? await getLocalReviewDataset() : null;
+    const rows = mode === "demo"
+      ? observationsToRows(getDemoObservations())
+      : localDataset?.rows ?? [];
+    return { ok: true as const, data: { mode, rows } };
+  } catch (error) {
+    console.error("Explorer page data load failed.", error);
+    return { ok: false as const, error };
+  }
+}
+
 export default async function ExplorerPage() {
-  const mode = getDataMode();
-  const localDataset = mode === "local-review" ? await getLocalReviewDataset() : null;
-  const rows = mode === "demo"
-    ? observationsToRows(getDemoObservations())
-    : localDataset?.rows ?? [];
+  const result = await loadExplorerData();
+
+  if (!result.ok) {
+    return (
+      <>
+        <PageHeading
+          eyebrow="State / UT explorer"
+          title="Inspect source values, not rankings."
+          description="This view could not read the configured dataset."
+        />
+        <DataErrorState error={result.error} />
+      </>
+    );
+  }
+
+  const { mode, rows } = result.data;
 
   return (
     <>

@@ -775,6 +775,109 @@ thead th:not(:first-child) {
   }
 }
 
+.button-ghost-dark {
+  background: transparent;
+  border: 1px solid rgb(255 255 255 / 45%);
+  color: white;
+}
+
+.button-ghost-dark:hover {
+  background: rgb(255 255 255 / 12%);
+  color: white;
+}
+
+.error-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.data-error-state {
+  margin-top: 18px;
+}
+
+.global-error-shell {
+  display: grid;
+  min-height: 100vh;
+  padding: 24px;
+  place-items: center;
+}
+
+.global-error-panel {
+  width: min(760px, 100%);
+}
+
+.loading-state {
+  display: grid;
+  gap: 18px;
+}
+
+.loading-heading {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.skeleton {
+  display: block;
+  background: linear-gradient(90deg, #e7ede9 25%, #f4f7f5 50%, #e7ede9 75%);
+  background-size: 200% 100%;
+  border-radius: 9px;
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+
+.skeleton-line {
+  height: 14px;
+}
+
+.skeleton-line-sm {
+  width: 140px;
+  height: 11px;
+}
+
+.skeleton-line-lg {
+  width: min(460px, 75%);
+  height: 34px;
+}
+
+.skeleton-line-md {
+  width: min(620px, 90%);
+}
+
+.loading-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.loading-card {
+  height: 122px;
+  border-radius: 13px;
+}
+
+.loading-panel {
+  height: 300px;
+  border-radius: 13px;
+}
+
+@keyframes skeleton-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@media (max-width: 1000px) {
+  .loading-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

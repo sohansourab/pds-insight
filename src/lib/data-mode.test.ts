@@ -19,4 +19,11 @@ describe("local-review data mode", () => {
       "PDS_DATA_MODE=local-review is unavailable in production.",
     );
   });
+
+  it("rejects unsupported data modes", () => {
+    vi.stubEnv("PDS_DATA_MODE", "staging");
+    expect(() => getDataMode()).toThrow(
+      "PDS_DATA_MODE must be one of: demo, local-review, postgres.",
+    );
+  });
 });

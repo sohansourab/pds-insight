@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { apiErrorFromUnknown, apiErrorResponse } from "@/lib/api-errors";
+import { getDataMode } from "@/lib/data-mode";
 import { getValidatedObservationsForExport } from "@/lib/repository";
 import { toCsv } from "@/lib/csv";
 
@@ -7,20 +8,25 @@ export async function GET() {
     process.env.PDS_ALLOW_EXPORT !== "true"
     || process.env.PDS_REUSE_PERMISSION_CONFIRMED !== "true"
   ) {
-    return NextResponse.json(
-      { error: "Exports are disabled until reuse permission is confirmed." },
-      { status: 403 },
-    );
-  }
-
-  if ((process.env.PDS_DATA_MODE ?? "demo") !== "postgres") {
-    return NextResponse.json(
-      { error: "Demo-only observations are not exportable." },
-      { status: 403 },
+    return apiErrorResponse(
+      403,
+      "EXPORT_DISABLED",
+      "Exports are disabled until reuse permission is confirmed.",
     );
   }
 
   try {
+    const mode = getDataMode();
+    if (mode !== "postgres") {
+      return apiErrorResponse(
+        403,
+        "EXPORT_NOT_ALLOWED",
+        mode === "demo"
+          ? "Demo-only observations are not exportable."
+          : "Local-review observations are not exportable.",
+      );
+    }
+
     const exportable = await getValidatedObservationsForExport();
     const csv = toCsv(
       [
@@ -67,13 +73,13 @@ export async function GET() {
       },
     });
   } catch (error) {
-    console.error("CSV export failed.", error);
     if (error instanceof RangeError) {
-      return NextResponse.json({ error: error.message }, { status: 413 });
+      return apiErrorResponse(413, "EXPORT_TOO_LARGE", error.message);
     }
-    return NextResponse.json(
-      { error: "Unable to export validated observations." },
-      { status: 500 },
+    return apiErrorFromUnknown(
+      error,
+      "CSV export",
+      "Unable to export validated observations.",
     );
   }
 }

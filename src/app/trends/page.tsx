@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { DataErrorState } from "@/components/data-error-state";
 import { EmptyTrend } from "@/components/empty-trend";
 import { PageHeading } from "@/components/page-heading";
 import { ReportedHistoryChart } from "@/components/reported-history-chart";
@@ -9,10 +10,36 @@ export const metadata: Metadata = { title: "Trends" };
 
 export const dynamic = "force-dynamic";
 
+async function loadTrendsData() {
+  try {
+    const mode = getDataMode();
+    const dataset = mode === "local-review" ? await getLocalReviewDataset() : null;
+    return { ok: true as const, data: { mode, dataset } };
+  } catch (error) {
+    console.error("Trends page data load failed.", error);
+    return { ok: false as const, error };
+  }
+}
+
 export default async function TrendsPage() {
-  const mode = getDataMode();
-  if (mode === "local-review") {
-    const dataset = await getLocalReviewDataset();
+  const result = await loadTrendsData();
+
+  if (!result.ok) {
+    return (
+      <>
+        <PageHeading
+          eyebrow="Historical analysis"
+          title="Trends are intentionally unavailable."
+          description="The interface will not turn a single disputed edition into a time series."
+        />
+        <DataErrorState error={result.error} />
+      </>
+    );
+  }
+
+  const { mode, dataset } = result.data;
+
+  if (mode === "local-review" && dataset) {
     const summary = dataset.reportedAnnualSummary;
     return (
       <>

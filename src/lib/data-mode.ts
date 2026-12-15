@@ -1,13 +1,20 @@
 import { z } from "zod";
+import { DataModeError } from "@/lib/data-errors";
 
 const dataModeSchema = z.enum(["demo", "local-review", "postgres"]);
 
 export type DataMode = z.infer<typeof dataModeSchema>;
 
 export function getDataMode(): DataMode {
-  const mode = dataModeSchema.parse(process.env.PDS_DATA_MODE ?? "demo");
-  if (mode === "local-review" && process.env.NODE_ENV === "production") {
-    throw new Error("PDS_DATA_MODE=local-review is unavailable in production.");
+  const parsed = dataModeSchema.safeParse(process.env.PDS_DATA_MODE ?? "demo");
+  if (!parsed.success) {
+    throw new DataModeError(
+      "PDS_DATA_MODE must be one of: demo, local-review, postgres.",
+      { cause: parsed.error },
+    );
   }
-  return mode;
+  if (parsed.data === "local-review" && process.env.NODE_ENV === "production") {
+    throw new DataModeError("PDS_DATA_MODE=local-review is unavailable in production.");
+  }
+  return parsed.data;
 }

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { getDataMode } from "@/lib/data-mode";
+import { getDataMode, type DataMode } from "@/lib/data-mode";
 
 const navigation = [
   { href: "/", label: "Overview" },
@@ -10,8 +10,16 @@ const navigation = [
   { href: "/methodology", label: "Methodology" },
 ];
 
+function resolveDataMode(): DataMode | null {
+  try {
+    return getDataMode();
+  } catch {
+    return null;
+  }
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
-  const mode = getDataMode();
+  const mode = resolveDataMode();
 
   return (
     <div className="app-frame">
@@ -30,7 +38,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             ? "Source evidence in review"
             : mode === "local-review"
               ? "Local-only data review"
-              : "Database read mode"}</span>
+              : mode === "postgres"
+                ? "Database read mode"
+                : "Data configuration issue"}</span>
         </div>
       </header>
       <div className="page-layout">
@@ -48,12 +58,16 @@ export function AppShell({ children }: { children: ReactNode }) {
               ? "Evidence first"
               : mode === "local-review"
                 ? "Local review only"
-                : "Database mode"}</span>
+                : mode === "postgres"
+                  ? "Database mode"
+                  : "Configuration error"}</span>
             <p>{mode === "demo"
               ? "Unverified definitions and periods are never silently normalized."
               : mode === "local-review"
                 ? "Source values are not independently rekeyed; exports and observation API reads are disabled."
-                : "Database records are filtered by validation status; comparability still requires review."}</p>
+                : mode === "postgres"
+                  ? "Database records are filtered by validation status; comparability still requires review."
+                  : "PDS_DATA_MODE is not usable in this environment. Data views show a configuration error until it is corrected."}</p>
           </div>
         </aside>
         <main className="main-content" id="main-content">
@@ -63,13 +77,17 @@ export function AppShell({ children }: { children: ReactNode }) {
                 ? "DEMO EXTRACT"
                 : mode === "local-review"
                   ? "LOCAL REVIEW ONLY"
-                  : "DATABASE MODE"}
+                  : mode === "postgres"
+                    ? "DATABASE MODE"
+                    : "CONFIGURATION ERROR"}
             </span>
             <span>{mode === "demo"
               ? "Three source rows only. Not a complete or production dataset."
               : mode === "local-review"
                 ? "Development-only extraction; values need manual review. Not for redistribution."
-                : "Database-backed reads are enabled; source comparability and completeness remain unverified."}</span>
+                : mode === "postgres"
+                  ? "Database-backed reads are enabled; source comparability and completeness remain unverified."
+                  : "The configured data mode is unavailable. Check PDS_DATA_MODE and restart the server."}</span>
           </div>
           {children}
           <footer className="site-footer">

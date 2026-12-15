@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { DataErrorState } from "@/components/data-error-state";
 import { PageHeading } from "@/components/page-heading";
 import { demoDataset } from "@/lib/demo-data";
 import { getDataMode } from "@/lib/data-mode";
@@ -9,11 +10,38 @@ export const metadata: Metadata = { title: "Data quality" };
 
 export const dynamic = "force-dynamic";
 
+async function loadDataQualityData() {
+  try {
+    const mode = getDataMode();
+    const summary = await getDatasetSummary();
+    const localDataset = mode === "local-review" ? await getLocalReviewDataset() : null;
+    return { ok: true as const, data: { mode, summary, localDataset } };
+  } catch (error) {
+    console.error("Data quality page data load failed.", error);
+    return { ok: false as const, error };
+  }
+}
+
 export default async function DataQualityPage() {
-  const mode = getDataMode();
-  const summary = await getDatasetSummary();
-  if (mode === "local-review") {
-    const dataset = await getLocalReviewDataset();
+  const result = await loadDataQualityData();
+
+  if (!result.ok) {
+    return (
+      <>
+        <PageHeading
+          eyebrow="Provenance and validation"
+          title="Known gaps are part of the data."
+          description="This page distinguishes what was inspected from what still needs confirmation."
+        />
+        <DataErrorState error={result.error} />
+      </>
+    );
+  }
+
+  const { mode, summary, localDataset } = result.data;
+
+  if (mode === "local-review" && localDataset) {
+    const dataset = localDataset;
     return (
       <>
         <PageHeading

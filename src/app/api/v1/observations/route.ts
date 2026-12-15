@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { ZodError } from "zod";
+import { apiErrorFromUnknown, apiErrorResponse } from "@/lib/api-errors";
 import { getDataMode } from "@/lib/data-mode";
 import { observationFilterSchema } from "@/lib/types";
 import { getObservations } from "@/lib/repository";
@@ -17,18 +17,21 @@ export async function GET(request: Request) {
   });
 
   if (!parsed.success) {
-    return NextResponse.json(
-      { error: "Invalid observation filters.", issues: parsed.error.issues },
-      { status: 400 },
+    return apiErrorResponse(
+      400,
+      "INVALID_FILTERS",
+      "Invalid observation filters.",
+      parsed.error.issues,
     );
   }
 
   try {
     const mode = getDataMode();
     if (mode === "local-review") {
-      return NextResponse.json(
-        { error: "Observation API reads are disabled in local-review mode." },
-        { status: 403 },
+      return apiErrorResponse(
+        403,
+        "MODE_FORBIDDEN",
+        "Observation API reads are disabled in local-review mode.",
       );
     }
     const observations = await getObservations(parsed.data);
@@ -38,10 +41,10 @@ export async function GET(request: Request) {
       observations,
     });
   } catch (error) {
-    const message = error instanceof ZodError
-      ? "Configured data mode is invalid."
-      : "Unable to read the configured dataset.";
-    console.error("Observation query failed.", error);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiErrorFromUnknown(
+      error,
+      "Observation query",
+      "Unable to read the configured dataset.",
+    );
   }
 }

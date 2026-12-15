@@ -1,4 +1,5 @@
 import { Pool, type QueryResultRow } from "pg";
+import { DataModeError, DataSourceNotReadyError } from "@/lib/data-errors";
 import { getDataMode, type DataMode } from "@/lib/data-mode";
 import { demoDataset, getDemoObservations } from "@/lib/demo-data";
 import { getLocalReviewDataset } from "@/lib/local-review-data";
@@ -83,7 +84,7 @@ const OBSERVATION_SELECT = `
 function getPool(): Pool {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) {
-    throw new Error("DATABASE_URL is required when PDS_DATA_MODE=postgres.");
+    throw new DataSourceNotReadyError("DATABASE_URL is required when PDS_DATA_MODE=postgres.");
   }
 
   globalForPool.pdsPool ??= new Pool({
@@ -125,7 +126,7 @@ export async function getObservations(
 ): Promise<Observation[]> {
   const mode = getDataMode();
   if (mode === "local-review") {
-    throw new Error("Observation API reads are disabled in local-review mode.");
+    throw new DataModeError("Observation API reads are disabled in local-review mode.");
   }
   if (mode === "demo") {
     return getDemoObservations()
@@ -182,7 +183,7 @@ export async function getObservations(
 
 export async function getValidatedObservationsForExport(): Promise<Observation[]> {
   if (getDataMode() !== "postgres") {
-    throw new Error("Demo-only observations are not exportable.");
+    throw new DataModeError("Only validated database observations are exportable.");
   }
 
   const maximumRows = 50_000;
@@ -372,7 +373,7 @@ export async function checkReadiness(): Promise<DataMode> {
     "SELECT to_regclass('public.observations') IS NOT NULL AS schema_ready",
   );
   if (!result.rows[0]?.schema_ready) {
-    throw new Error("Database schema is not initialized.");
+    throw new DataSourceNotReadyError("Database schema is not initialized.");
   }
   return mode;
 }

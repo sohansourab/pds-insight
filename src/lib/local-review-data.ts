@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
+import { DataSourceNotReadyError } from "@/lib/data-errors";
 
 const expectedSha256 = "78d1826eb3443bfaf908f91b56f028ed3c6cef92abbf19761748c698086a4409";
 const quantitySchema = z.string().regex(/^\d+\.\d{3}$/);
@@ -117,7 +118,7 @@ export async function getLocalReviewDataset(): Promise<LocalReviewDataset> {
     contents = await readFile(filePath, "utf8");
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "ENOENT") {
-      throw new Error(
+      throw new DataSourceNotReadyError(
         "Local-review data is missing. Run the May 2026 extraction command first.",
         { cause: error },
       );
