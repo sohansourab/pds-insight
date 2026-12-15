@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { apiErrorFromUnknown } from "@/lib/api-errors";
-import { getAvailablePeriods } from "@/lib/repository";
+import { periodsApiSchema } from "@/lib/api-schemas";
+import { getPostgresApiPeriods } from "@/lib/postgres-api";
 
 export async function GET() {
   try {
-    const periods = await getAvailablePeriods();
-    return NextResponse.json({ count: periods.length, periods });
+    return NextResponse.json(periodsApiSchema.parse(await getPostgresApiPeriods()));
   } catch (error) {
     return apiErrorFromUnknown(
       error,

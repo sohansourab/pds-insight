@@ -1,39 +1,37 @@
 import { NextResponse } from "next/server";
-import type { ApiErrorBody } from "@/lib/api-errors";
-import { DataModeError } from "@/lib/data-errors";
-import type { DataMode } from "@/lib/data-mode";
+import { apiErrorFromUnknown } from "@/lib/api-errors";
+import { healthApiSchema } from "@/lib/api-schemas";
+import { DataModeError, isDataSourceNotReadyError } from "@/lib/data-errors";
 import { checkReadiness } from "@/lib/repository";
-
-interface HealthReadyBody {
-  status: "ready";
-  mode: DataMode;
-}
-
-type HealthNotReadyBody = ApiErrorBody & { status: "not-ready" };
+import { getPostgresApiSummary } from "@/lib/postgres-api";
 
 export async function GET() {
   try {
-    const mode = await checkReadiness();
-    return NextResponse.json<HealthReadyBody>({ status: "ready", mode });
+    await checkReadiness();
+    const summary = await getPostgresApiSummary();
+    return NextResponse.json(healthApiSchema.parse({
+      status: "ready",
+      mode: "postgres",
+      counts: {
+        editions: summary.editionCount,
+        observations: summary.observationCountsByStatus.total,
+      },
+    }));
   } catch (error) {
-    console.error("Readiness check failed.", error);
     if (error instanceof DataModeError) {
-      return NextResponse.json<HealthNotReadyBody>(
-        {
-          status: "not-ready",
-          error: error.message,
-          code: "MODE_FORBIDDEN",
-        },
+      return NextResponse.json(
+        { status: "not-ready", error: error.message, code: "MODE_FORBIDDEN" },
         { status: 403 },
       );
     }
-    return NextResponse.json<HealthNotReadyBody>(
-      {
-        status: "not-ready",
-        error: "The configured dataset is not ready.",
-        code: "NOT_READY",
-      },
-      { status: 503 },
-    );
+    if (isDataSourceNotReadyError(error)) {
+      return NextResponse.json(
+        { status: "not-ready", error: "The configured dataset is not ready.", code: "NOT_READY" },
+        { status: 503 },
+      );
+    }
+    const response = apiErrorFromUnknown(error, "Readiness check", "The configured dataset is not ready.");
+    const body = await response.json() as { error: string; code: string };
+    return NextResponse.json({ status: "not-ready", ...body }, { status: response.status });
   }
 }

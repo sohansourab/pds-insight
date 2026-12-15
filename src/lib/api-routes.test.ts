@@ -43,6 +43,19 @@ describe("API error responses by data mode", () => {
     });
   });
 
+  it("rejects invalid window and pagination filters with typed Zod errors", async () => {
+    vi.stubEnv("PDS_DATA_MODE", "postgres");
+    const invalidWindow = await observationsGET(request("/api/v1/observations?window=yearly"));
+    expect(invalidWindow.status).toBe(400);
+    await expect(invalidWindow.json()).resolves.toMatchObject({
+      code: "INVALID_FILTERS",
+      error: "Invalid observation filters.",
+    });
+    const invalidOffset = await observationsGET(request("/api/v1/observations?offset=-1"));
+    expect(invalidOffset.status).toBe(400);
+    await expect(invalidOffset.json()).resolves.toMatchObject({ code: "INVALID_FILTERS" });
+  });
+
   it("returns 403 for local-review observation reads in development", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.stubEnv("NODE_ENV", "development");

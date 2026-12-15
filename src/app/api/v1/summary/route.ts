@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { apiErrorFromUnknown } from "@/lib/api-errors";
-import { getDatasetSummary } from "@/lib/repository";
+import { summaryApiSchema } from "@/lib/api-schemas";
+import { getPostgresApiSummary } from "@/lib/postgres-api";
 
 export async function GET() {
   try {
-    return NextResponse.json(await getDatasetSummary());
+    return NextResponse.json(summaryApiSchema.parse(await getPostgresApiSummary()));
   } catch (error) {
     return apiErrorFromUnknown(
       error,

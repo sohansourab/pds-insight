@@ -2,11 +2,13 @@ import { z } from "zod";
 
 export const measureSchema = z.enum(["allocation", "offtake", "distribution"]);
 export const categorySchema = z.enum(["AAY", "PHH", "TIDE_OVER", "TOTAL"]);
+export const windowTypeSchema = z.enum(["month", "cumulative"]);
 export const quantitySchema = z.string().regex(/^(0|[1-9]\d*)(\.\d{1,3})?$/);
 
 export const observationSchema = z.object({
   id: z.string().min(1),
   stateLabel: z.string().min(1),
+  normalizedStateKey: z.string().min(1).optional(),
   stateCode: z.string().nullable(),
   scheme: z.string().min(1),
   beneficiaryCategory: categorySchema,
@@ -16,6 +18,8 @@ export const observationSchema = z.object({
   normalizedQuantity: quantitySchema.nullable(),
   normalizedUnit: z.string().nullable(),
   reportingPeriodLabel: z.string().min(1),
+  windowType: windowTypeSchema.optional(),
+  materialIssueCount: z.number().int().nonnegative().optional(),
   reportingPeriodStatus: z.enum(["conflicting", "confirmed", "unknown"]),
   measureDefinitionStatus: z.enum(["source-defined", "unresolved"]),
   revisionStatus: z.enum(["unknown", "provisional", "final", "revised"]),
@@ -42,14 +46,16 @@ export const observationFilterSchema = z.object({
   state: z.string().trim().max(80).optional(),
   measure: measureSchema.optional(),
   category: categorySchema.optional(),
-  period: z.string().trim().min(1).max(120).optional(),
-  sourceEdition: z.string().trim().min(1).max(120).optional(),
+  windowType: windowTypeSchema.optional(),
+  edition: z.string().trim().min(1).max(120).optional(),
   scheme: z.string().trim().min(1).max(80).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
+  offset: z.coerce.number().int().min(0).max(100_000).default(0),
 });
 
 export type Measure = z.infer<typeof measureSchema>;
 export type Category = z.infer<typeof categorySchema>;
+export type WindowType = z.infer<typeof windowTypeSchema>;
 export type Observation = z.infer<typeof observationSchema>;
 export type ObservationFilter = z.infer<typeof observationFilterSchema>;
 

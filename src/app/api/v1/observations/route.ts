@@ -1,19 +1,20 @@
 import { NextResponse } from "next/server";
 import { apiErrorFromUnknown, apiErrorResponse } from "@/lib/api-errors";
-import { getDataMode } from "@/lib/data-mode";
+import { observationPageSchema } from "@/lib/api-schemas";
 import { observationFilterSchema } from "@/lib/types";
-import { getObservations } from "@/lib/repository";
+import { getPostgresObservationPage } from "@/lib/postgres-api";
 
 export async function GET(request: Request) {
   const search = new URL(request.url).searchParams;
   const parsed = observationFilterSchema.safeParse({
+    edition: search.get("edition") ?? undefined,
+    windowType: search.get("window") ?? undefined,
     state: search.get("state") ?? undefined,
     measure: search.get("measure") ?? undefined,
     category: search.get("category") ?? undefined,
-    period: search.get("period") ?? undefined,
-    sourceEdition: search.get("sourceEdition") ?? undefined,
     scheme: search.get("scheme") ?? undefined,
     limit: search.get("limit") ?? undefined,
+    offset: search.get("offset") ?? undefined,
   });
 
   if (!parsed.success) {
@@ -26,20 +27,9 @@ export async function GET(request: Request) {
   }
 
   try {
-    const mode = getDataMode();
-    if (mode === "local-review") {
-      return apiErrorResponse(
-        403,
-        "MODE_FORBIDDEN",
-        "Observation API reads are disabled in local-review mode.",
-      );
-    }
-    const observations = await getObservations(parsed.data);
-    return NextResponse.json({
-      mode,
-      count: observations.length,
-      observations,
-    });
+    return NextResponse.json(
+      observationPageSchema.parse(await getPostgresObservationPage(parsed.data)),
+    );
   } catch (error) {
     return apiErrorFromUnknown(
       error,

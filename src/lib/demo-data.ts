@@ -75,6 +75,7 @@ export function getDemoObservations(): Observation[] {
         observationSchema.parse({
           id: `${demoDataset.source.edition}:${row.sourceRowNumber}:${measure}:${category}`,
           stateLabel: row.stateLabel,
+          normalizedStateKey: row.stateLabel.toLocaleLowerCase().replace(/[^a-z0-9]+/g, " ").trim(),
           stateCode: row.stateCode,
           scheme: "NFSA",
           beneficiaryCategory: category,
@@ -84,6 +85,8 @@ export function getDemoObservations(): Observation[] {
           normalizedQuantity: null,
           normalizedUnit: null,
           reportingPeriodLabel: demoDataset.source.tablePeriodLabel,
+          windowType: "month",
+          materialIssueCount: 0,
           reportingPeriodStatus: demoDataset.source.periodStatus,
           measureDefinitionStatus: measure === "distribution" ? "unresolved" : "source-defined",
           revisionStatus: "unknown",

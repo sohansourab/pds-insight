@@ -12,11 +12,12 @@ import {
 interface DatabaseObservationRow extends QueryResultRow {
   id: string;
   state_label: string;
+  normalized_state_key: string;
   state_code: string | null;
   scheme_code: string;
   beneficiary_category: string;
   measure: string;
-  original_value: string | null;
+  original_value_text: string | null;
   original_unit: string;
   normalized_value: string | null;
   normalized_unit: string | null;
@@ -29,6 +30,8 @@ interface DatabaseObservationRow extends QueryResultRow {
   printed_page: number;
   pdf_page: number;
   source_row_number: string;
+  window_type: "month" | "cumulative";
+  material_issue_count: number;
   validation_status: "validated" | "provisional" | "quarantined";
 }
 
@@ -53,15 +56,16 @@ interface DatabaseQualityRow extends QueryResultRow {
 
 const globalForPool = globalThis as typeof globalThis & { pdsPool?: Pool };
 
-const OBSERVATION_SELECT = `
+export const OBSERVATION_SELECT = `
   SELECT
     o.id::text,
     g.original_label AS state_label,
+    g.normalized_label AS normalized_state_key,
     g.source_code AS state_code,
     s.scheme_code,
     o.beneficiary_category,
     o.measure,
-    o.original_value_text AS original_value,
+    o.original_value_text,
     o.original_unit,
     o.normalized_value::text,
     o.normalized_unit,
@@ -74,6 +78,11 @@ const OBSERVATION_SELECT = `
     o.printed_page,
     o.pdf_page,
     o.source_row_number,
+    o.window_type,
+    (SELECT count(*)::int FROM validation_issues vi
+     WHERE vi.observation_id = o.id
+       AND vi.issue_category = 'within_edition'
+       AND vi.severity_class = 'material') AS material_issue_count,
     o.validation_status
   FROM observations o
   JOIN geographies g ON g.id = o.geography_id
@@ -105,19 +114,26 @@ function getPool(): Pool {
   return globalForPool.pdsPool;
 }
 
+export function getPostgresPool(): Pool {
+  return getPool();
+}
+
 function toObservation(row: DatabaseObservationRow): Observation {
   return observationSchema.parse({
     id: row.id,
     stateLabel: row.state_label,
+    normalizedStateKey: row.normalized_state_key,
     stateCode: row.state_code,
     scheme: row.scheme_code,
     beneficiaryCategory: row.beneficiary_category,
     measure: row.measure,
-    originalQuantity: row.original_value,
+    originalQuantity: row.original_value_text,
     originalUnit: row.original_unit,
     normalizedQuantity: row.normalized_value,
     normalizedUnit: row.normalized_unit,
     reportingPeriodLabel: row.period_label_original,
+    windowType: row.window_type,
+    materialIssueCount: row.material_issue_count,
     reportingPeriodStatus: row.period_status,
     measureDefinitionStatus: row.measure_definition_status,
     revisionStatus: row.revision_status,
@@ -134,7 +150,7 @@ export function escapeLikePattern(value: string): string {
   return value.replace(/[\\%_]/g, (character) => `\\${character}`);
 }
 
-export function buildObservationFilterClauses(filters: ObservationFilter) {
+export function buildObservationFilterClauses(filters: Partial<ObservationFilter>) {
   const values: Array<string | number> = [];
   const clauses = ["o.validation_status IN ('validated', 'provisional')"];
   if (filters.state) {
@@ -149,12 +165,12 @@ export function buildObservationFilterClauses(filters: ObservationFilter) {
     values.push(filters.category);
     clauses.push(`o.beneficiary_category = $${values.length}`);
   }
-  if (filters.period) {
-    values.push(filters.period);
-    clauses.push(`o.period_label_original = $${values.length}`);
+  if (filters.windowType) {
+    values.push(filters.windowType);
+    clauses.push(`o.window_type = $${values.length}`);
   }
-  if (filters.sourceEdition) {
-    values.push(filters.sourceEdition);
+  if (filters.edition) {
+    values.push(filters.edition);
     clauses.push(`sv.edition_label = $${values.length}`);
   }
   if (filters.scheme) {
@@ -165,7 +181,7 @@ export function buildObservationFilterClauses(filters: ObservationFilter) {
 }
 
 export async function getObservations(
-  filters: ObservationFilter = { limit: 50 },
+  filters: ObservationFilter = { limit: 50, offset: 0 },
 ): Promise<Observation[]> {
   const mode = getDataMode();
   if (mode === "local-review") {
@@ -178,22 +194,22 @@ export async function getObservations(
       .filter((observation) => !filters.measure || observation.measure === filters.measure)
       .filter((observation) => !filters.category
         || observation.beneficiaryCategory === filters.category)
-      .filter((observation) => !filters.period
-        || observation.reportingPeriodLabel === filters.period)
-      .filter((observation) => !filters.sourceEdition
-        || observation.sourceEdition === filters.sourceEdition)
+      .filter((observation) => !filters.windowType
+        || observation.windowType === filters.windowType)
+      .filter((observation) => !filters.edition
+        || observation.sourceEdition === filters.edition)
       .filter((observation) => !filters.scheme || observation.scheme === filters.scheme)
-      .slice(0, filters.limit);
+      .slice(filters.offset, filters.offset + filters.limit);
   }
 
   const { clauses, values } = buildObservationFilterClauses(filters);
-  values.push(filters.limit);
+  values.push(filters.limit, filters.offset);
 
   const result = await getPool().query<DatabaseObservationRow>(
     `${OBSERVATION_SELECT}
      WHERE ${clauses.join(" AND ")}
      ORDER BY g.original_label, o.measure, o.beneficiary_category
-     LIMIT $${values.length}`,
+     LIMIT $${values.length - 1} OFFSET $${values.length}`,
     values,
   );
   return result.rows.map(toObservation);
