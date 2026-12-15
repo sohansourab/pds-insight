@@ -16,7 +16,7 @@ interface DatabaseObservationRow extends QueryResultRow {
   scheme_code: string;
   beneficiary_category: string;
   measure: string;
-  original_value: string;
+  original_value: string | null;
   original_unit: string;
   normalized_value: string | null;
   normalized_unit: string | null;

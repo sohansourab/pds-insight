@@ -11,4 +11,8 @@ describe("CSV output", () => {
   it("preserves multiline values inside CSV quoting", () => {
     expect(toCsv(["state"], [["First\nSecond"]])).toBe('"state"\r\n"First\nSecond"');
   });
+
+  it("serializes a missing source quantity as an empty cell, not zero", () => {
+    expect(toCsv(["quantity"], [[null]])).toBe('"quantity"\r\n""');
+  });
 });

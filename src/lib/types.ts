@@ -11,7 +11,7 @@ export const observationSchema = z.object({
   scheme: z.string().min(1),
   beneficiaryCategory: categorySchema,
   measure: measureSchema,
-  originalQuantity: quantitySchema,
+  originalQuantity: quantitySchema.nullable(),
   originalUnit: z.string().min(1),
   normalizedQuantity: quantitySchema.nullable(),
   normalizedUnit: z.string().nullable(),
