@@ -7,6 +7,8 @@ import { getDatasetSummary } from "@/lib/repository";
 
 export const metadata: Metadata = { title: "Data quality" };
 
+export const dynamic = "force-dynamic";
+
 export default async function DataQualityPage() {
   const mode = getDataMode();
   const summary = await getDatasetSummary();

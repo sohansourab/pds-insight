@@ -4,6 +4,8 @@ import { demoDataset } from "@/lib/demo-data";
 
 export const metadata: Metadata = { title: "Methodology" };
 
+export const dynamic = "force-dynamic";
+
 export default function MethodologyPage() {
   return (
     <>

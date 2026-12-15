@@ -7,6 +7,8 @@ import { getLocalReviewDataset } from "@/lib/local-review-data";
 
 export const metadata: Metadata = { title: "Trends" };
 
+export const dynamic = "force-dynamic";
+
 export default async function TrendsPage() {
   const mode = getDataMode();
   if (mode === "local-review") {

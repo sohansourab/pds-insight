@@ -7,6 +7,8 @@ import { getLocalReviewDataset } from "@/lib/local-review-data";
 
 export const metadata: Metadata = { title: "State / UT explorer" };
 
+export const dynamic = "force-dynamic";
+
 export default async function ExplorerPage() {
   const mode = getDataMode();
   const localDataset = mode === "local-review" ? await getLocalReviewDataset() : null;

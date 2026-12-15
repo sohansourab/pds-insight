@@ -6,6 +6,8 @@ import { getDataMode } from "@/lib/data-mode";
 import { getLocalReviewDataset } from "@/lib/local-review-data";
 import { getDatasetSummary } from "@/lib/repository";
 
+export const dynamic = "force-dynamic";
+
 export default async function OverviewPage() {
   const mode = getDataMode();
   const summary = await getDatasetSummary();
