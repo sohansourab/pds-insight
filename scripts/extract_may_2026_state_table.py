@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extract visually reviewed May 2026 bulletin tables to local staging."""
+"""Extract configured DFPD bulletin month and cumulative tables to staging."""
 
 from __future__ import annotations
 
@@ -12,22 +12,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unicodedata
 from decimal import Decimal
 from pathlib import Path
+from statistics import median
 from typing import Any
 
-EXPECTED_SHA256 = "78d1826eb3443bfaf908f91b56f028ed3c6cef92abbf19761748c698086a4409"
-EXPECTED_TITLE = (
-    "Offtake and Distribution of foodgrains for 2026-27 as against the "
-    "allocation for the month of May, 2026 under NFSA"
-)
-EXPECTED_HISTORY_TITLE = (
-    "FOODGRAINS ALLOCATION, OFFTAKE AND RATES from 2022-23 To 2026-27 "
-    "(In lakh tons)"
-)
-HISTORY_PERIODS = ("2023-24", "2024-25", "2025-26", "2026-27")
-HISTORY_NUMBER = re.compile(r"(?<![\d.])\d+\.\d{2,3}(?!\d)")
-HISTORY_ROW_LABEL = re.compile(r"^\s*(Allocation|Offtake)\b(\*{0,2})(?=\s)")
 STATE_LABELS = (
     "Andhra Pradesh",
     "Arunachal Pradesh",
@@ -68,16 +58,35 @@ STATE_LABELS = (
 )
 TABLE_FIELDS = re.compile(r"(?<![\d.])\d+\.\d{3}(?!\d)")
 ROW_NUMBER_PREFIX = re.compile(r"^\s*(\d{1,2})(?:\s+|$)")
+COLUMN_PATHS = (
+    "allocation.aay",
+    "allocation.phh",
+    "allocation.tideOver",
+    "allocation.total",
+    "offtake.aay",
+    "offtake.phh",
+    "offtake.tideOver",
+    "offtake.total",
+    "distribution.aay",
+    "distribution.phh",
+    "distribution.total",
+)
 
 
 class TableExtractionError(ValueError):
-    """Raised when the source page does not match the reviewed table layout."""
+    """Raised when a source page does not match the pinned table layout."""
 
 
 def parse_numeric_fields(line: str, expected_count: int = 11) -> list[str] | None:
     """Return original decimal strings only when a line has the expected width."""
     values = [match.group(0) for match in TABLE_FIELDS.finditer(line)]
     return values if len(values) == expected_count else None
+
+
+def normalized_state_key(label: str) -> str:
+    """Create a stable search key without changing the source label."""
+    normalized = unicodedata.normalize("NFKC", label).casefold().replace("&", " and ")
+    return " ".join(re.sub(r"[^\w]+", " ", normalized, flags=re.UNICODE).split())
 
 
 def _find_ordered_state_labels(page_text: str, start: int) -> list[int]:
@@ -97,6 +106,28 @@ def _format_decimal(value: Decimal) -> str:
     return format(value, ".3f")
 
 
+def _nested_values(fields: list[str | None]) -> dict[str, dict[str, str | None]]:
+    return {
+        "allocation": {
+            "aay": fields[0],
+            "phh": fields[1],
+            "tideOver": fields[2],
+            "total": fields[3],
+        },
+        "offtake": {
+            "aay": fields[4],
+            "phh": fields[5],
+            "tideOver": fields[6],
+            "total": fields[7],
+        },
+        "distribution": {
+            "aay": fields[8],
+            "phh": fields[9],
+            "total": fields[10],
+        },
+    }
+
+
 def _arithmetic_checks(
     rows: list[dict[str, Any]], reported_totals: dict[str, Any]
 ) -> dict[str, Any]:
@@ -106,16 +137,22 @@ def _arithmetic_checks(
         "distribution": ("aay", "phh"),
     }
     row_differences: list[dict[str, str]] = []
-    aggregate_differences: dict[str, dict[str, str]] = {}
+    not_comparable: list[dict[str, str]] = []
+    aggregate_differences: dict[str, dict[str, str | None]] = {}
 
     for measure, components in definitions.items():
         for row in rows:
-            component_sum = sum(
-                (Decimal(row[measure][component]) for component in components),
-                Decimal("0"),
-            )
-            reported = Decimal(row[measure]["total"])
-            difference = reported - component_sum
+            values = [row["values"][measure][component] for component in components]
+            reported = row["values"][measure]["total"]
+            if reported is None or any(value is None for value in values):
+                not_comparable.append({
+                    "sourceRowNumber": row["sourceRowNumber"],
+                    "stateLabel": row["stateLabel"],
+                    "measure": measure,
+                })
+                continue
+            component_sum = sum((Decimal(value) for value in values), Decimal("0"))
+            difference = Decimal(reported) - component_sum
             if difference:
                 row_differences.append({
                     "sourceRowNumber": row["sourceRowNumber"],
@@ -125,61 +162,98 @@ def _arithmetic_checks(
                 })
 
         aggregate_differences[measure] = {}
-        keys = (*components, "total")
-        for key in keys:
-            state_sum = sum(
-                (Decimal(row[measure][key]) for row in rows),
-                Decimal("0"),
-            )
+        for key in (*components, "total"):
+            values = [row["values"][measure][key] for row in rows]
+            if any(value is None for value in values):
+                aggregate_differences[measure][key] = None
+                continue
+            state_sum = sum((Decimal(value) for value in values), Decimal("0"))
             reported = Decimal(reported_totals[measure][key])
             aggregate_differences[measure][key] = _format_decimal(reported - state_sum)
 
     return {
         "rowComponentDifferences": row_differences,
+        "rowChecksNotComparable": not_comparable,
         "reportedTotalMinusStateSums": aggregate_differences,
         "toleranceApplied": False,
     }
 
 
-def parse_state_table_text(page_text: str) -> dict[str, Any]:
+def _expected_title_pattern(month: str, table_kind: str) -> re.Pattern[str]:
+    comparison = "upto the month of" if table_kind == "cumulative" else "for the month of"
+    return re.compile(
+        r"Offtake\s+(?:and|एण्ड)\s+Distribution of foodgrains"
+        r"(?:\s+\(Rice\+Wheat\))?\s+for 2026-27 as against the allocation "
+        + re.escape(comparison)
+        + r"\s+" + re.escape(month)
+        + r",\s*2026 under NFSA",
+        re.I,
+    )
+
+
+def _configured_blank_columns(
+    edition: dict[str, Any], table_kind: str, row_index: int
+) -> list[int]:
+    configured = edition.get("knownBlankCells", {}).get(table_kind, [])
+    labels = [STATE_LABELS[row_index]]
+    paths: list[str] = []
+    for item in configured:
+        if item.get("stateLabel") in labels:
+            paths.extend(item.get("columns", []))
+    unknown = set(paths) - set(COLUMN_PATHS)
+    if unknown:
+        raise TableExtractionError(f"Unknown configured blank-cell columns: {sorted(unknown)}")
+    indexes = [COLUMN_PATHS.index(path) for path in paths]
+    if len(indexes) != len(set(indexes)):
+        raise TableExtractionError("Configured blank-cell columns are duplicated.")
+    return indexes
+
+
+def parse_state_table_text(
+    page_text: str,
+    layout_text: str,
+    edition: dict[str, Any],
+    table_kind: str,
+    pdf_page: int,
+) -> dict[str, Any]:
+    month = edition["editionLabel"].split()[0]
     normalized = " ".join(page_text.split())
-    title_match = re.search(re.escape(EXPECTED_TITLE), normalized, re.I)
+    title_match = _expected_title_pattern(month, table_kind).search(normalized)
     if title_match is None:
-        raise TableExtractionError("Expected May 2026 monthly table title was not found.")
-    if "in thousand tons" not in normalized.casefold():
-        raise TableExtractionError("Expected source unit 'in thousand tons' was not found.")
+        raise TableExtractionError(
+            f"Expected {edition['editionLabel']} {table_kind} table title was not found."
+        )
+    if edition["unit"].casefold() not in normalized.casefold():
+        raise TableExtractionError(f"Expected source unit '{edition['unit']}' was not found.")
 
     lines = page_text.splitlines()
-    total_index = next(
-        (
-            index
-            for index, line in enumerate(lines)
-            if "Total" in line and parse_numeric_fields(line, expected_count=11) is not None
-        ),
-        None,
-    )
-    if total_index is None:
-        raise TableExtractionError("Could not locate the source-reported total row.")
+    total_indexes = [
+        index for index, line in enumerate(lines)
+        if re.search(r"\bTotal\b", line, re.I)
+        and parse_numeric_fields(line, edition["expectedNumericColumns"]) is not None
+    ]
+    if len(total_indexes) != edition["expectedRows"]["total"]:
+        raise TableExtractionError(
+            f"Expected {edition['expectedRows']['total']} source-reported Total row; "
+            f"found {len(total_indexes)}."
+        )
+    total_index = total_indexes[0]
+    total_fields = parse_numeric_fields(lines[total_index], edition["expectedNumericColumns"])
+    if total_fields is None:
+        raise TableExtractionError("Source-reported Total row does not have 11 numeric fields.")
 
-    records: list[tuple[int, list[str]]] = []
+    records: list[tuple[int, list[str], int]] = []
     row_numbers: list[int] = []
-    total_fields: list[str] | None = None
     character_offset = 0
-    data_positions: list[int] = []
-
     for index, line in enumerate(lines):
-        fields = [match.group(0) for match in TABLE_FIELDS.finditer(line)]
-        if index == total_index:
-            total_fields = parse_numeric_fields(line, expected_count=11)
+        if index >= total_index:
             break
-
-        if len(fields) == 11:
+        fields = [match.group(0) for match in TABLE_FIELDS.finditer(line)]
+        if fields:
             first_value = TABLE_FIELDS.search(line)
             if first_value is None:
                 raise TableExtractionError("Unable to locate a numeric row start.")
-            records.append((index, fields))
-            data_positions.append(character_offset + first_value.start())
-
+            records.append((index, fields, character_offset + first_value.start()))
         prefix = line
         first_value = TABLE_FIELDS.search(line)
         if first_value is not None:
@@ -189,17 +263,14 @@ def parse_state_table_text(page_text: str) -> dict[str, Any]:
             row_numbers.append(int(row_number_match.group(1)))
         character_offset += len(line) + 1
 
-    if len(records) != len(STATE_LABELS):
-        raise TableExtractionError(
-            f"Expected {len(STATE_LABELS)} State/UT rows; found {len(records)}."
-        )
-    expected_numbers = list(range(1, len(STATE_LABELS) + 1))
-    if row_numbers != expected_numbers:
+    expected_rows = edition["expectedRows"]["stateUt"]
+    if len(records) != expected_rows:
+        raise TableExtractionError(f"Expected {expected_rows} State/UT rows; found {len(records)}.")
+    if row_numbers != list(range(1, expected_rows + 1)):
         raise TableExtractionError("Printed State/UT row numbers are missing or out of order.")
-    if total_fields is None:
-        raise TableExtractionError("Source-reported totals could not be parsed.")
 
     label_positions = _find_ordered_state_labels(page_text, 0)
+    data_positions = [record[2] for record in records]
     for index, data_position in enumerate(data_positions):
         if label_positions[index] >= data_position:
             raise TableExtractionError(
@@ -210,175 +281,150 @@ def parse_state_table_text(page_text: str) -> dict[str, Any]:
                 f"Numeric row order does not match source labels: {STATE_LABELS[index]}"
             )
 
+    layout_lines = layout_text.splitlines()
+    layout_total_indexes = [
+        index for index, line in enumerate(layout_lines)
+        if re.search(r"\bTotal\b", line, re.I)
+        and parse_numeric_fields(line, edition["expectedNumericColumns"]) is not None
+    ]
+    if len(layout_total_indexes) != 1:
+        raise TableExtractionError("Layout text did not contain exactly one 11-column Total row.")
+    layout_records = [
+        [match for match in TABLE_FIELDS.finditer(line)]
+        for line in layout_lines[:layout_total_indexes[0]]
+    ]
+    layout_records = [record for record in layout_records if record]
+    if len(layout_records) != expected_rows:
+        raise TableExtractionError(
+            f"Layout text expected {expected_rows} State/UT rows; found {len(layout_records)}."
+        )
+    if len(layout_records[0]) != edition["expectedNumericColumns"]:
+        raise TableExtractionError("Layout does not show 11 numeric columns on the first State/UT row.")
+
+    anchor_rows = [
+        record for index, record in enumerate(layout_records)
+        if len(record) == edition["expectedNumericColumns"]
+        and len(_configured_blank_columns(edition, table_kind, index)) == 0
+    ]
+    if not anchor_rows:
+        raise TableExtractionError("No complete rows are available to verify numeric column alignment.")
+    column_right_edges = [
+        median([record[column].end() for record in anchor_rows])
+        for column in range(edition["expectedNumericColumns"])
+    ]
+
     rows: list[dict[str, Any]] = []
-    for index, (_, fields) in enumerate(records):
-        rows.append({
-            "sourceRowNumber": str(index + 1),
-            "stateLabel": STATE_LABELS[index],
-            "stateCode": None,
-            "allocation": {
-                "aay": fields[0],
-                "phh": fields[1],
-                "tideOver": fields[2],
-                "total": fields[3],
-            },
-            "offtake": {
-                "aay": fields[4],
-                "phh": fields[5],
-                "tideOver": fields[6],
-                "total": fields[7],
-            },
-            "distribution": {
-                "aay": fields[8],
-                "phh": fields[9],
-                "total": fields[10],
-            },
-        })
+    validation_issues: list[dict[str, Any]] = []
+    for row_index, ((_, fields, _), layout_fields) in enumerate(zip(records, layout_records)):
+        blank_columns = _configured_blank_columns(edition, table_kind, row_index)
+        expected_field_count = edition["expectedNumericColumns"] - len(blank_columns)
+        if len(fields) != expected_field_count or len(layout_fields) != expected_field_count:
+            raise TableExtractionError(
+                f"{edition['editionLabel']} {table_kind} {STATE_LABELS[row_index]} row has "
+                f"{len(fields)} raw and {len(layout_fields)} layout numeric fields; "
+                f"expected {expected_field_count}."
+            )
+        layout_values = [match.group(0) for match in layout_fields]
+        if fields != layout_values:
+            raise TableExtractionError(
+                f"Raw/layout values disagree for {edition['editionLabel']} "
+                f"{table_kind} {STATE_LABELS[row_index]}."
+            )
 
-    reported_totals = {
-        "allocation": {
-            "aay": total_fields[0],
-            "phh": total_fields[1],
-            "tideOver": total_fields[2],
-            "total": total_fields[3],
-        },
-        "offtake": {
-            "aay": total_fields[4],
-            "phh": total_fields[5],
-            "tideOver": total_fields[6],
-            "total": total_fields[7],
-        },
-        "distribution": {
-            "aay": total_fields[8],
-            "phh": total_fields[9],
-            "total": total_fields[10],
-        },
-    }
+        mapped_fields: list[str | None] = []
+        value_index = 0
+        for column_index in range(edition["expectedNumericColumns"]):
+            if column_index in blank_columns:
+                mapped_fields.append(None)
+                continue
+            match = layout_fields[value_index]
+            if blank_columns:
+                distance = abs(match.end() - column_right_edges[column_index])
+                if distance > 3:
+                    raise TableExtractionError(
+                        f"Configured blank-cell alignment failed for {STATE_LABELS[row_index]} "
+                        f"column {column_index + 1}: right edge is {match.end()}, "
+                        f"expected near {column_right_edges[column_index]}."
+                    )
+            mapped_fields.append(fields[value_index])
+            value_index += 1
 
+        values = _nested_values(mapped_fields)
+        row = {
+            "sourceRowNumber": str(row_index + 1),
+            "stateLabel": STATE_LABELS[row_index],
+            "normalizedStateKey": normalized_state_key(STATE_LABELS[row_index]),
+            "values": values,
+        }
+        rows.append(row)
+        for column_index in blank_columns:
+            path = COLUMN_PATHS[column_index]
+            measure, category = path.split(".")
+            validation_issues.append({
+                "severity": "warning",
+                "issueCode": "missing_cell",
+                "message": (
+                    f"The source cell for {STATE_LABELS[row_index]} {measure} {category} is blank; "
+                    "preserved as null."
+                ),
+                "sourcePage": pdf_page,
+                "sourceRowNumber": str(row_index + 1),
+                "stateLabel": STATE_LABELS[row_index],
+                "measure": measure,
+                "beneficiaryCategory": category.upper(),
+            })
+
+    reported_totals = _nested_values([value for value in total_fields])
+    arithmetic = _arithmetic_checks(rows, reported_totals)
     return {
+        "tableKind": table_kind,
+        "title": title_match.group(0),
+        "printedPage": pdf_page - 3,
+        "pdfPage": pdf_page,
+        "unit": edition["unit"],
         "rows": rows,
         "reportedTotals": reported_totals,
         "qualityChecks": {
             "titleFound": True,
             "unitFound": True,
-            "expectedRowCount": len(STATE_LABELS),
+            "expectedRowCount": expected_rows,
             "extractedRowCount": len(rows),
+            "printedTotalRows": len(total_indexes),
             "rowNumbersConsecutive": True,
             "sourceLabelOrderVerified": True,
-            "numericFieldsPerStateRow": 11,
-            "printedTotalFields": 11,
-            "arithmetic": _arithmetic_checks(rows, reported_totals),
+            "expectedNumericColumns": edition["expectedNumericColumns"],
+            "totalNumericColumns": len(total_fields),
+            "completeNumericRows": sum(
+                len(record[1]) == edition["expectedNumericColumns"] for record in records
+            ),
+            "configuredBlankCells": len(validation_issues),
+            "arithmetic": arithmetic,
             "arithmeticDifferencesAreNotInterpreted": True,
-            "layoutVisuallyReviewed": True,
-            "numericValuesIndependentlyRekeyed": False,
-            "manualReviewRequired": True,
         },
+        "validationIssues": validation_issues,
     }
 
 
-def parse_historical_summary_text(page_text: str) -> dict[str, Any]:
-    normalized = " ".join(page_text.split())
-    if re.search(re.escape(EXPECTED_HISTORY_TITLE), normalized, re.I) is None:
-        raise TableExtractionError("Expected historical allocation/offtake table title was not found.")
-    if "in lakh tons" not in normalized.casefold():
-        raise TableExtractionError("Expected historical table unit 'in lakh tons' was not found.")
+def load_editions(config_path: Path) -> list[dict[str, Any]]:
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    editions = config.get("editions")
+    if not isinstance(editions, list) or not editions:
+        raise ValueError(f"No editions are configured in {config_path}.")
+    return editions
 
-    periods = [
-        match.group(1)
-        for line in page_text.splitlines()
-        if (match := re.fullmatch(r"\s*(20\d{2}-\d{2})\s*", line)) is not None
-    ]
-    if len(periods) != len(HISTORY_PERIODS) or set(periods) != set(HISTORY_PERIODS):
-        raise TableExtractionError("Historical table period labels are missing or duplicated.")
 
-    source_rows: list[dict[str, str]] = []
-    for line in page_text.splitlines():
-        label_match = HISTORY_ROW_LABEL.match(line)
-        if label_match is None:
+def _latest_source_report(staging_dir: Path, edition: dict[str, Any]) -> dict[str, Any]:
+    pattern = f"{edition['slug']}-{edition['sha256'][:12]}-*.json"
+    for report_path in sorted(staging_dir.glob(pattern), reverse=True):
+        try:
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
             continue
-        values = [match.group(0) for match in HISTORY_NUMBER.finditer(line)]
-        if not values:
-            continue
-        if len(values) != 25:
-            raise TableExtractionError(
-                f"Expected 25 numeric fields in a historical row; found {len(values)}."
-            )
-        source_rows.append({
-            "measure": label_match.group(1).casefold(),
-            "marker": label_match.group(2),
-            "riceTotal": values[-3],
-            "wheatTotal": values[-2],
-            "grandTotal": values[-1],
-        })
-
-    if len(source_rows) != len(HISTORY_PERIODS) * 2:
-        raise TableExtractionError(
-            f"Expected {len(HISTORY_PERIODS) * 2} historical measure rows; "
-            f"found {len(source_rows)}."
-        )
-
-    rows: list[dict[str, str]] = []
-    for index, period in enumerate(HISTORY_PERIODS):
-        allocation = source_rows[index * 2]
-        offtake = source_rows[index * 2 + 1]
-        if allocation["measure"] != "allocation" or offtake["measure"] != "offtake":
-            raise TableExtractionError(
-                f"Allocation/offtake rows are out of order for {period}."
-            )
-        rows.append({
-            "periodLabel": period,
-            "allocationRice": allocation["riceTotal"],
-            "allocationWheat": allocation["wheatTotal"],
-            "allocationGrandTotal": allocation["grandTotal"],
-            "allocationMarker": allocation["marker"],
-            "offtakeRice": offtake["riceTotal"],
-            "offtakeWheat": offtake["wheatTotal"],
-            "offtakeGrandTotal": offtake["grandTotal"],
-            "offtakeMarker": offtake["marker"],
-        })
-
-    footnote = next(
-        (
-            " ".join(line.split())
-            for line in page_text.splitlines()
-            if "During 2025-26 Offtake under TPDS & OWS" in line
-        ),
-        None,
-    )
-    if footnote is None:
-        raise TableExtractionError("Expected historical offtake footnote was not found.")
-
-    return {
-        "title": EXPECTED_HISTORY_TITLE,
-        "printedPage": 14,
-        "pdfPage": 17,
-        "unit": "lakh tons",
-        "scope": "All-scheme table; source-reported rice, wheat, and Grand Total columns",
-        "periodStatus": "conflicting",
-        "rows": rows,
-        "offtakeFootnote": footnote,
-        "qualityChecks": {
-            "titleFound": True,
-            "unitFound": True,
-            "expectedPeriodCount": len(HISTORY_PERIODS),
-            "extractedPeriodCount": len(rows),
-            "periodLabelsVerified": True,
-            "periodLabelOrderingVisuallyReviewed": True,
-            "numericFieldsPerMeasureRow": 25,
-            "manualReviewRequired": True,
-            "numericValuesIndependentlyRekeyed": False,
-        },
-    }
-
-
-def _latest_source_report(staging_dir: Path) -> dict[str, Any]:
-    reports = sorted(staging_dir.glob(f"may-2026-{EXPECTED_SHA256[:12]}-*.json"))
-    for report_path in reversed(reports):
-        report = json.loads(report_path.read_text(encoding="utf-8"))
-        if report.get("file", {}).get("sha256") == EXPECTED_SHA256:
+        if report.get("file", {}).get("sha256") == edition["sha256"]:
             return report
     raise FileNotFoundError(
-        "No matching retrieval report found; run the DFPD PDF staging command first."
+        f"No matching retrieval report found for {edition['editionLabel']}; "
+        "run the approved DFPD ingestion command first."
     )
 
 
@@ -389,9 +435,9 @@ def _write_once(path: Path, content: str) -> None:
                 f"Existing staged extraction differs; preserved without overwrite: {path}"
             )
         return
-
+    path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(
-        mode="w", encoding="utf-8", dir=path.parent, prefix=".state-table-", delete=False
+        mode="w", encoding="utf-8", dir=path.parent, prefix=".edition-table-", delete=False
     ) as temporary:
         temporary_path = Path(temporary.name)
         temporary.write(content)
@@ -401,9 +447,17 @@ def _write_once(path: Path, content: str) -> None:
         temporary_path.unlink(missing_ok=True)
 
 
-def extract_page_text(pdftotext: str, page: int, pdf_path: Path) -> str:
+def extract_page_text(
+    pdftotext: str, page: int, pdf_path: Path, layout: bool = False
+) -> str:
+    args = [pdftotext, "-f", str(page), "-l", str(page)]
+    if layout:
+        args.append("-layout")
+    else:
+        args.append("-raw")
+    args.extend([str(pdf_path), "-"])
     result = subprocess.run(
-        [pdftotext, "-f", str(page), "-l", str(page), "-raw", str(pdf_path), "-"],
+        args,
         check=True,
         capture_output=True,
         text=True,
@@ -414,79 +468,136 @@ def extract_page_text(pdftotext: str, page: int, pdf_path: Path) -> str:
     return result.stdout
 
 
-def extract_reviewed_tables(data_dir: Path) -> dict[str, Any]:
+def extract_edition(
+    data_dir: Path,
+    edition: dict[str, Any],
+    config_path: Path | None = None,
+) -> dict[str, Any]:
     raw_dir = data_dir / "raw"
     staging_dir = data_dir / "staging"
-    pdf_path = raw_dir / f"may-2026-{EXPECTED_SHA256[:12]}.pdf"
+    pdf_path = raw_dir / f"{edition['slug']}-{edition['sha256'][:12]}.pdf"
     if not pdf_path.is_file():
         raise FileNotFoundError(
-            "The reviewed May 2026 PDF is not staged; run the DFPD PDF staging command first."
+            f"The pinned {edition['editionLabel']} PDF is not staged: {pdf_path}. "
+            "Run the approved DFPD ingestion command first."
+        )
+    actual_bytes = pdf_path.stat().st_size
+    if actual_bytes != edition["bytes"]:
+        raise ValueError(
+            f"Pinned size mismatch for {edition['editionLabel']}: expected "
+            f"{edition['bytes']} bytes, found {actual_bytes}; refusing extraction."
         )
     digest = hashlib.sha256(pdf_path.read_bytes()).hexdigest()
-    if digest != EXPECTED_SHA256:
-        raise ValueError("The staged PDF checksum does not match the reviewed May 2026 edition.")
+    if digest != edition["sha256"]:
+        raise ValueError(
+            f"Pinned SHA-256 mismatch for {edition['editionLabel']}: expected "
+            f"{edition['sha256']}, found {digest}; refusing extraction. "
+            "The pinned value was not changed."
+        )
 
     pdftotext = shutil.which("pdftotext")
     if not pdftotext:
-        raise RuntimeError("pdftotext is required to extract the reviewed table.")
-    extracted = parse_state_table_text(extract_page_text(pdftotext, 18, pdf_path))
-    historical_summary = parse_historical_summary_text(
-        extract_page_text(pdftotext, 17, pdf_path)
-    )
-    source_report = _latest_source_report(staging_dir)
+        raise RuntimeError("pdftotext is required to extract the pinned tables.")
+    pages: dict[str, Any] = {}
+    for table_kind in ("monthly", "cumulative"):
+        pdf_page = edition["pdfPages"][table_kind]
+        raw_text = extract_page_text(pdftotext, pdf_page, pdf_path)
+        layout_text = extract_page_text(pdftotext, pdf_page, pdf_path, layout=True)
+        pages[table_kind] = parse_state_table_text(
+            raw_text, layout_text, edition, table_kind, pdf_page
+        )
+
+    source_report = _latest_source_report(staging_dir, edition)
+    if source_report.get("source_url") != edition["sourceUrl"]:
+        raise ValueError(f"Retrieval report URL does not match pinned {edition['editionLabel']} URL.")
+    report_file = source_report.get("file", {})
+    if report_file.get("bytes") != edition["bytes"]:
+        raise ValueError(
+            f"Retrieval report byte count does not match pinned {edition['editionLabel']} edition."
+        )
     retrieved_at = source_report.get("retrieved_at")
     if not isinstance(retrieved_at, str) or len(retrieved_at) < 10:
-        raise ValueError("The matching retrieval report has no valid retrieval timestamp.")
+        raise ValueError(f"Retrieval report has no valid timestamp for {edition['editionLabel']}.")
 
+    all_issues = [
+        issue
+        for table in pages.values()
+        for issue in table["validationIssues"]
+    ]
     dataset = {
-        "source": {
-            "title": "Foodgrains Bulletin for May 2026",
-            "edition": "May 2026",
-            "url": source_report["source_url"],
-            "sha256": EXPECTED_SHA256,
-            "retrievedOn": retrieved_at[:10],
-            "publicationDate": None,
-            "pdfModifiedDate": source_report["file"]["modification_date"],
-            "printedPage": 15,
-            "pdfPage": 18,
-            "unit": "thousand tons",
-            "tablePeriodLabel": EXPECTED_TITLE,
-            "contentsPeriodLabel": "2025-26",
-            "periodStatus": "conflicting",
-            "distributionDefinitionStatus": "unresolved",
-            "reuseStatus": "unverified",
-            "datasetStatus": "local review only; not for redistribution",
-            "stateRowsInSource": len(STATE_LABELS),
-            "extractedStateRows": len(extracted["rows"]),
+        "schemaVersion": 1,
+        "publication": {
+            "publisher": "Department of Food and Public Distribution",
+            "title": "Foodgrains Bulletin",
+            "sourceKind": "dfpd_foodgrains_bulletin",
         },
-        "rows": extracted["rows"],
-        "reportedTotals": extracted["reportedTotals"],
-        "reportedAnnualSummary": historical_summary,
-        "qualityChecks": extracted["qualityChecks"],
+        "edition": {
+            "editionLabel": edition["editionLabel"],
+            "periodMonth": edition["periodMonth"],
+            "slug": edition["slug"],
+            "sourceUrl": edition["sourceUrl"],
+            "sha256": edition["sha256"],
+            "bytes": edition["bytes"],
+            "retrievedAt": retrieved_at,
+            "pdfModifiedDate": report_file.get("modification_date"),
+        },
+        "tables": pages,
+        "validationIssues": all_issues,
     }
-    output_path = staging_dir / f"may-2026-source-tables-{EXPECTED_SHA256[:12]}.json"
-    _write_once(
-        output_path,
-        json.dumps(dataset, ensure_ascii=False, indent=2) + "\n",
+
+    output_path = (
+        staging_dir / "extractions" /
+        f"{edition['slug']}-{edition['sha256'][:12]}.json"
     )
+    serialized = json.dumps(dataset, ensure_ascii=False, indent=2) + "\n"
+    _write_once(output_path, serialized)
     return {
+        "edition": edition["editionLabel"],
         "output_path": str(output_path),
-        "source_sha256": EXPECTED_SHA256,
-        "rows_extracted": len(extracted["rows"]),
-        "historical_periods_extracted": len(historical_summary["rows"]),
-        "reported_totals_extracted": True,
-        "manual_review_required": True,
-        "quality_checks": extracted["qualityChecks"],
+        "source_sha256": digest,
+        "monthly_rows": len(pages["monthly"]["rows"]),
+        "cumulative_rows": len(pages["cumulative"]["rows"]),
+        "validation_issues": len(all_issues),
+        "page_checks": {
+            kind: pages[kind]["qualityChecks"] for kind in ("monthly", "cumulative")
+        },
     }
+
+
+def extract_configured_editions(
+    data_dir: Path,
+    config_path: Path | None = None,
+    selected_slugs: set[str] | None = None,
+) -> list[dict[str, Any]]:
+    resolved_config = config_path or Path(__file__).resolve().parents[1] / "config" / "editions.json"
+    editions = load_editions(resolved_config)
+    if selected_slugs:
+        unknown = selected_slugs - {edition["slug"] for edition in editions}
+        if unknown:
+            raise ValueError(f"Unknown configured edition slug(s): {', '.join(sorted(unknown))}")
+    selected = [
+        edition for edition in editions
+        if selected_slugs is None or edition["slug"] in selected_slugs
+    ]
+    return [extract_edition(data_dir, edition, resolved_config) for edition in selected]
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", default=os.environ.get("PDS_DATA_DIR", "data"))
+    parser.add_argument("--config", default=None, help="Edition config JSON path")
+    parser.add_argument(
+        "--edition", action="append", dest="editions",
+        help="Configured edition slug (repeat to select multiple; default: all)",
+    )
     args = parser.parse_args(argv)
 
     try:
-        report = extract_reviewed_tables(Path(args.data_dir))
+        report = extract_configured_editions(
+            Path(args.data_dir),
+            Path(args.config) if args.config else None,
+            set(args.editions) if args.editions else None,
+        )
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
         print(f"Table extraction failed: {error}", file=sys.stderr)
         return 1

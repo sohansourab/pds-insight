@@ -92,7 +92,15 @@
         "total": 1
       },
       "expectedNumericColumns": 11,
-      "unit": "thousand tons"
+      "unit": "thousand tons",
+      "knownBlankCells": {
+        "monthly": [
+          {
+            "stateLabel": "Odisha",
+            "columns": ["distribution.aay", "distribution.phh"]
+          }
+        ]
+      }
     }
   ]
 }

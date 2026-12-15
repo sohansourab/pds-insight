@@ -1,61 +1,76 @@
+import hashlib
+import json
 import shutil
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
 from scripts.extract_may_2026_state_table import (
-    EXPECTED_HISTORY_TITLE,
-    EXPECTED_SHA256,
-    EXPECTED_TITLE,
     TableExtractionError,
+    extract_configured_editions,
+    extract_edition,
     extract_page_text,
+    load_editions,
+    normalized_state_key,
     parse_numeric_fields,
-    parse_historical_summary_text,
     parse_state_table_text,
 )
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+CONFIG_PATH = REPO_ROOT / "config" / "editions.json"
+EDITIONS = load_editions(CONFIG_PATH)
+EDITION_BY_SLUG = {edition["slug"]: edition for edition in EDITIONS}
 
 
 class NumericFieldTests(unittest.TestCase):
     def test_preserves_three_decimal_places(self):
         values = "31.796 122.352 1.839 155.987 31.796 122.352 3.678 157.826 28.887 116.162 145.049"
-        self.assertEqual(
-            parse_numeric_fields(values),
-            values.split(),
-        )
+        self.assertEqual(parse_numeric_fields(values), values.split())
 
     def test_rejects_wrong_field_count_and_non_decimal_values(self):
         self.assertIsNone(parse_numeric_fields("1.000 2.000"))
         self.assertIsNone(parse_numeric_fields("not a numeric row"))
 
+    def test_normalized_state_key_does_not_change_source_label(self):
+        self.assertEqual(normalized_state_key("D&N Haveli and Daman & Diu"), "d and n haveli and daman and diu")
+        self.assertEqual(normalized_state_key("Chhatisgarh"), "chhatisgarh")
+
 
 class TableGuardTests(unittest.TestCase):
     def test_rejects_mismatched_title(self):
+        edition = EDITION_BY_SLUG["may-2026"]
         with self.assertRaisesRegex(TableExtractionError, "title"):
-            parse_state_table_text("Not the reviewed table\nin thousand tons")
-
-    def test_rejects_mismatched_unit(self):
-        with self.assertRaisesRegex(TableExtractionError, "unit"):
-            parse_state_table_text(f"{EXPECTED_TITLE}\nthousand tons")
-
-    def test_rejects_wrong_state_row_count(self):
-        total_row = "Total " + " ".join(["0.000"] * 11)
-        with self.assertRaisesRegex(TableExtractionError, "Expected 36 State/UT rows"):
             parse_state_table_text(
-                f"{EXPECTED_TITLE}\nin thousand tons\n{total_row}"
+                "Not the reviewed table\nin thousand tons",
+                "Not the reviewed table\nin thousand tons",
+                edition,
+                "monthly",
+                18,
             )
 
-    def test_rejects_missing_historical_rows(self):
-        periods = "\n".join(("2023-24", "2024-25", "2025-26", "2026-27"))
-        with self.assertRaisesRegex(TableExtractionError, "Expected 8 historical measure rows"):
-            parse_historical_summary_text(
-                f"{EXPECTED_HISTORY_TITLE}\n{periods}\n"
-                "** During 2025-26 Offtake under TPDS & OWS period note"
+    def test_rejects_mismatched_unit(self):
+        edition = EDITION_BY_SLUG["may-2026"]
+        title = "Offtake and Distribution of foodgrains for 2026-27 as against the allocation for the month of May, 2026 under NFSA"
+        with self.assertRaisesRegex(TableExtractionError, "unit"):
+            parse_state_table_text(title, title, edition, "monthly", 18)
+
+    def test_rejects_missing_total_row(self):
+        edition = EDITION_BY_SLUG["may-2026"]
+        title = "Offtake and Distribution of foodgrains for 2026-27 as against the allocation for the month of May, 2026 under NFSA"
+        with self.assertRaisesRegex(TableExtractionError, "Total row"):
+            parse_state_table_text(
+                f"{title}\nin thousand tons",
+                f"{title}\nin thousand tons",
+                edition,
+                "monthly",
+                18,
             )
 
     def test_extract_page_text_uses_argument_array_and_utf8(self):
         completed = subprocess.CompletedProcess(
-            args=[], returncode=0, stdout="Andhra Pradesh \u2013 31.796\n", stderr=""
+            args=[], returncode=0, stdout="Andhra Pradesh – 31.796\n", stderr=""
         )
         with mock.patch(
             "scripts.extract_may_2026_state_table.subprocess.run",
@@ -65,82 +80,88 @@ class TableGuardTests(unittest.TestCase):
 
         self.assertIn("Andhra Pradesh", text)
         args, kwargs = run.call_args
-        self.assertEqual(
-            args[0],
-            ["pdftotext", "-f", "18", "-l", "18", "-raw", "bulletin.pdf", "-"],
-        )
+        self.assertEqual(args[0], ["pdftotext", "-f", "18", "-l", "18", "-raw", "bulletin.pdf", "-"])
         self.assertNotIn("shell", kwargs)
         self.assertTrue(kwargs["capture_output"])
         self.assertTrue(kwargs["text"])
         self.assertEqual(kwargs["encoding"], "utf-8")
         self.assertEqual(kwargs["errors"], "replace")
 
-    @unittest.skipUnless(
-        Path("data/raw").joinpath(f"may-2026-{EXPECTED_SHA256[:12]}.pdf").is_file()
-        and shutil.which("pdftotext"),
-        "the reviewed local PDF and pdftotext are required for source integration validation",
-    )
-    def test_parses_the_reviewed_pdf_page(self):
-        pdf_path = Path("data/raw") / f"may-2026-{EXPECTED_SHA256[:12]}.pdf"
-        result = subprocess.run(
-            [
-                shutil.which("pdftotext") or "pdftotext",
-                "-f",
-                "18",
-                "-l",
-                "18",
-                "-raw",
-                str(pdf_path),
-                "-",
-            ],
-            check=True,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=30,
+    def test_layout_option_is_an_argument(self):
+        completed = subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")
+        with mock.patch(
+            "scripts.extract_may_2026_state_table.subprocess.run",
+            return_value=completed,
+        ) as run:
+            extract_page_text("pdftotext", 19, Path("bulletin.pdf"), layout=True)
+        self.assertEqual(
+            run.call_args.args[0],
+            ["pdftotext", "-f", "19", "-l", "19", "-layout", "bulletin.pdf", "-"],
         )
-        parsed = parse_state_table_text(result.stdout)
-        self.assertEqual(len(parsed["rows"]), 36)
-        self.assertEqual(parsed["rows"][0]["sourceRowNumber"], "1")
-        self.assertEqual(parsed["rows"][-1]["sourceRowNumber"], "36")
-        self.assertEqual(parsed["qualityChecks"]["numericFieldsPerStateRow"], 11)
+
+
+class RealEditionIntegrationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.pdftotext = shutil.which("pdftotext")
 
     @unittest.skipUnless(
-        Path("data/raw").joinpath(f"may-2026-{EXPECTED_SHA256[:12]}.pdf").is_file()
-        and shutil.which("pdftotext"),
-        "the reviewed local PDF and pdftotext are required for source integration validation",
+        shutil.which("pdftotext")
+        and all(
+            (REPO_ROOT / "data" / "raw" / f"{edition['slug']}-{edition['sha256'][:12]}.pdf").is_file()
+            for edition in EDITIONS
+        ),
+        "all five pinned local PDFs and pdftotext are required for source integration validation",
     )
-    def test_parses_the_bulletins_prior_year_summary(self):
-        pdf_path = Path("data/raw") / f"may-2026-{EXPECTED_SHA256[:12]}.pdf"
-        result = subprocess.run(
-            [
-                shutil.which("pdftotext") or "pdftotext",
-                "-f",
-                "17",
-                "-l",
-                "17",
-                "-raw",
-                str(pdf_path),
-                "-",
-            ],
-            check=True,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=30,
-        )
-        parsed = parse_historical_summary_text(result.stdout)
-        self.assertEqual(
-            [row["periodLabel"] for row in parsed["rows"]],
-            ["2023-24", "2024-25", "2025-26", "2026-27"],
-        )
-        self.assertEqual(parsed["rows"][0]["allocationGrandTotal"], "728.94")
-        self.assertEqual(parsed["rows"][0]["offtakeGrandTotal"], "676.91")
-        self.assertEqual(parsed["rows"][-1]["offtakeGrandTotal"], "108.63")
-        self.assertEqual(parsed["periodStatus"], "conflicting")
-        self.assertTrue(parsed["qualityChecks"]["manualReviewRequired"])
+    def test_extracts_all_five_monthly_and_cumulative_tables(self):
+        reports = extract_configured_editions(REPO_ROOT / "data")
+        self.assertEqual(len(reports), 5)
+        self.assertEqual([report["edition"] for report in reports], [e["editionLabel"] for e in EDITIONS])
+        for edition, report in zip(EDITIONS, reports):
+            self.assertEqual(report["source_sha256"], edition["sha256"])
+            self.assertEqual(report["monthly_rows"], 36)
+            self.assertEqual(report["cumulative_rows"], 36)
+            self.assertEqual(report["page_checks"]["monthly"]["printedTotalRows"], 1)
+            self.assertEqual(report["page_checks"]["cumulative"]["printedTotalRows"], 1)
+            self.assertEqual(report["page_checks"]["monthly"]["totalNumericColumns"], 11)
+            self.assertEqual(report["page_checks"]["cumulative"]["totalNumericColumns"], 11)
+
+    @unittest.skipUnless(
+        shutil.which("pdftotext")
+        and (REPO_ROOT / "data" / "raw" / f"september-2026-{EDITION_BY_SLUG['september-2026']['sha256'][:12]}.pdf").is_file(),
+        "the pinned September PDF and pdftotext are required for source integration validation",
+    )
+    def test_september_odisha_monthly_distribution_blanks_are_null(self):
+        edition = EDITION_BY_SLUG["september-2026"]
+        pdf_path = REPO_ROOT / "data" / "raw" / f"{edition['slug']}-{edition['sha256'][:12]}.pdf"
+        raw = extract_page_text(self.pdftotext, edition["pdfPages"]["monthly"], pdf_path)
+        layout = extract_page_text(self.pdftotext, edition["pdfPages"]["monthly"], pdf_path, layout=True)
+        parsed = parse_state_table_text(raw, layout, edition, "monthly", edition["pdfPages"]["monthly"])
+        odisha = next(row for row in parsed["rows"] if row["stateLabel"] == "Odisha")
+        self.assertEqual(odisha["values"]["distribution"], {"aay": None, "phh": None, "total": "0.000"})
+        self.assertEqual([issue["issueCode"] for issue in parsed["validationIssues"]], ["missing_cell", "missing_cell"])
+        self.assertEqual([issue["beneficiaryCategory"] for issue in parsed["validationIssues"]], ["AAY", "PHH"])
+
+    @unittest.skipUnless(
+        (REPO_ROOT / "data" / "raw" / f"may-2026-{EDITION_BY_SLUG['may-2026']['sha256'][:12]}.pdf").is_file(),
+        "the pinned May PDF is required for hash mismatch validation",
+    )
+    def test_hash_mismatch_fails_without_changing_pinned_value(self):
+        edition = dict(EDITION_BY_SLUG["may-2026"])
+        expected = "0" * 64
+        edition["sha256"] = expected
+        original = REPO_ROOT / "data" / "raw" / f"may-2026-{EDITION_BY_SLUG['may-2026']['sha256'][:12]}.pdf"
+        with tempfile.TemporaryDirectory() as temporary:
+            data_dir = Path(temporary)
+            (data_dir / "raw").mkdir()
+            altered_path = data_dir / "raw" / f"{edition['slug']}-{expected[:12]}.pdf"
+            shutil.copyfile(original, altered_path)
+            actual = hashlib.sha256(altered_path.read_bytes()).hexdigest()
+            with self.assertRaisesRegex(ValueError, "Pinned SHA-256 mismatch") as raised:
+                extract_edition(data_dir, edition)
+        self.assertIn(expected, str(raised.exception))
+        self.assertIn(actual, str(raised.exception))
+        self.assertEqual(edition["sha256"], expected)
 
 
 if __name__ == "__main__":
