@@ -26,6 +26,23 @@ function toThousandths(value, context) {
   return BigInt(whole) * 1000n + BigInt(fraction);
 }
 
+export function parseSignedThousandths(value) {
+  if (typeof value !== "string" || !/^-?\d+\.\d{3}$/.test(value)) {
+    throw new TypeError(`Invalid printed difference: ${String(value)}`);
+  }
+  const negative = value.startsWith("-");
+  const [whole, fraction] = value.replace(/^-/, "").split(".");
+  const magnitude = BigInt(whole) * 1000n + BigInt(fraction);
+  return negative ? -magnitude : magnitude;
+}
+
+export function classifyRoundingDifference(difference, roundedQuantityCount) {
+  const magnitude = parseSignedThousandths(difference);
+  const count = BigInt(roundedQuantityCount);
+  const absoluteMagnitude = magnitude < 0n ? -magnitude : magnitude;
+  return absoluteMagnitude * 2n <= count ? "rounding" : "material";
+}
+
 function formatThousandths(value) {
   const sign = value < 0n ? "-" : "";
   const absolute = value < 0n ? -value : value;

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  classifyRoundingDifference,
   compareCumulativeDelta,
   createIssueKey,
   OBSERVATION_COLUMNS,
@@ -107,6 +108,14 @@ test("May cumulative reconciliation is explicitly not applicable without a prior
   for (const column of Object.values(result.columns)) {
     assert.deepEqual(column, { matches: 0, mismatches: 0, notComparable: 0 });
   }
+});
+
+test("check (b) severity uses inclusive integer-thousandth rounding boundary", () => {
+  assert.equal(classifyRoundingDifference("0.002", 4), "rounding");
+  assert.equal(classifyRoundingDifference("0.003", 4), "material");
+  assert.equal(classifyRoundingDifference("-0.002", 4), "rounding");
+  assert.equal(classifyRoundingDifference("0.001", 3), "rounding");
+  assert.equal(classifyRoundingDifference("0.002", 3), "material");
 });
 
 test("issue keys are deterministic for the same source version and issue dimensions", () => {

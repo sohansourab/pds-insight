@@ -5,6 +5,7 @@ import { loadEnvFile } from "node:process";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import {
+  classifyRoundingDifference,
   compareCumulativeDelta,
   createIssueKey,
   OBSERVATION_COLUMNS,
@@ -75,7 +76,13 @@ function collectEditionIssues(editionData, previousEdition) {
     const arithmetic = table.qualityChecks.arithmetic;
 
     for (const issue of table.validationIssues) {
-      const normalizedIssue = { ...issue, tableKind, context: { tableKind } };
+      const normalizedIssue = {
+        ...issue,
+        tableKind,
+        severityClass: "missing",
+        issueCategory: "missing",
+        context: { tableKind },
+      };
       issues.push(normalizedIssue);
       addProvisional(
         provisionalCells,
@@ -94,6 +101,8 @@ function collectEditionIssues(editionData, previousEdition) {
         if (difference === null) {
           issues.push({
             severity: "info",
+            severityClass: "informational",
+            issueCategory: "within_edition",
             issueCode: "aggregate_total_not_comparable",
             message: `The ${measure} ${beneficiaryCategory} aggregate could not be compared because a source cell is blank.`,
             sourcePage: table.pdfPage,
@@ -103,12 +112,12 @@ function collectEditionIssues(editionData, previousEdition) {
             beneficiaryCategory,
             context: { tableKind, measure, beneficiaryCategory, result: "not_comparable" },
           });
-          for (const row of table.rows) {
-            addProvisional(provisionalCells, tableKind, row.sourceRowNumber, measure, beneficiaryCategory);
-          }
         } else if (difference !== "0.000") {
+          const severityClass = classifyRoundingDifference(difference, 37);
           issues.push({
-            severity: "warning",
+            severity: severityClass === "material" ? "error" : "warning",
+            severityClass,
+            issueCategory: "within_edition",
             issueCode: "aggregate_total_mismatch",
             message: `The printed ${measure} ${beneficiaryCategory} Total differs from the sum of the 36 printed State/UT rows by ${difference} thousand tons.`,
             sourcePage: table.pdfPage,
@@ -124,17 +133,25 @@ function collectEditionIssues(editionData, previousEdition) {
               unit: table.unit,
             },
           });
-          for (const row of table.rows) {
-            addProvisional(provisionalCells, tableKind, row.sourceRowNumber, measure, beneficiaryCategory);
+          if (severityClass === "material") {
+            for (const row of table.rows) {
+              addProvisional(provisionalCells, tableKind, row.sourceRowNumber, measure, beneficiaryCategory);
+            }
           }
         }
       }
     }
 
     for (const difference of arithmetic.rowComponentDifferences) {
+      const severityClass = classifyRoundingDifference(
+        difference.reportedTotalMinusComponentSum,
+        4,
+      );
       const categories = categoriesForMeasure(difference.measure);
       issues.push({
-        severity: "warning",
+        severity: severityClass === "material" ? "error" : "warning",
+        severityClass,
+        issueCategory: "within_edition",
         issueCode: "row_component_total_mismatch",
         message: `The printed ${difference.measure} components and Total differ for ${difference.stateLabel} by ${difference.reportedTotalMinusComponentSum} thousand tons.`,
         sourcePage: table.pdfPage,
@@ -150,14 +167,18 @@ function collectEditionIssues(editionData, previousEdition) {
           unit: table.unit,
         },
       });
-      for (const category of categories) {
-        addProvisional(provisionalCells, tableKind, difference.sourceRowNumber, difference.measure, category);
+      if (severityClass === "material") {
+        for (const category of categories) {
+          addProvisional(provisionalCells, tableKind, difference.sourceRowNumber, difference.measure, category);
+        }
       }
     }
 
     for (const notComparable of arithmetic.rowChecksNotComparable) {
       issues.push({
         severity: "info",
+        severityClass: "informational",
+        issueCategory: "within_edition",
         issueCode: "row_component_total_not_comparable",
         message: `The ${notComparable.measure} component/Total check is not comparable for ${notComparable.stateLabel} because a source cell is blank.`,
         sourcePage: table.pdfPage,
@@ -167,9 +188,6 @@ function collectEditionIssues(editionData, previousEdition) {
         measure: notComparable.measure,
         context: { tableKind, ...notComparable, result: "not_comparable" },
       });
-      for (const category of categoriesForMeasure(notComparable.measure)) {
-        addProvisional(provisionalCells, tableKind, notComparable.sourceRowNumber, notComparable.measure, category);
-      }
     }
 
     reconciliation[tableKind] = {
@@ -179,11 +197,27 @@ function collectEditionIssues(editionData, previousEdition) {
   }
 
   const cumulativeDelta = compareCumulativeDelta(editionData, previousEdition);
-  for (const mismatch of cumulativeDelta.mismatches) {
+  if (cumulativeDelta.status === "not_applicable_no_previous_edition") {
     issues.push({
       severity: "info",
+      severityClass: "informational",
+      issueCategory: "cross_edition",
+      issueCode: "cumulative_monthly_delta_not_applicable",
+      message: "Cumulative(N) minus cumulative(N-1) is not applicable for May 2026 because the pinned set has no earlier cumulative edition.",
+      sourcePage: editionData.tables.monthly.pdfPage,
+      sourceRowNumber: null,
+      tableKind: "monthly",
+      context: { check: "cumulative_delta_vs_monthly", result: "not_applicable_no_previous_edition" },
+    });
+  }
+  for (const mismatch of cumulativeDelta.mismatches) {
+    const severityClass = classifyRoundingDifference(mismatch.deltaMinusMonthly, 3);
+    issues.push({
+      severity: "info",
+      severityClass,
+      issueCategory: "cross_edition",
       issueCode: "cumulative_monthly_delta_mismatch",
-      message: `Cumulative(N) minus cumulative(N-1) differs from monthly(N) for ${mismatch.stateLabel} ${mismatch.column} by ${mismatch.deltaMinusMonthly} thousand tons; informational comparison only.`,
+      message: `Cumulative(N) minus cumulative(N-1) does not equal monthly(N) for ${mismatch.stateLabel} ${mismatch.column}.`,
       sourcePage: mismatch.sourcePage,
       sourceRowNumber: mismatch.sourceRowNumber,
       stateLabel: mismatch.stateLabel,
@@ -193,21 +227,14 @@ function collectEditionIssues(editionData, previousEdition) {
       column: mismatch.column,
       context: mismatch,
     });
-    if (mismatch.sourceRowNumber !== null) {
-      addProvisional(
-        provisionalCells,
-        "monthly",
-        mismatch.sourceRowNumber,
-        mismatch.measure,
-        mismatch.beneficiaryCategory,
-      );
-    }
   }
   for (const [column, counts] of Object.entries(cumulativeDelta.columns)) {
     if (counts.notComparable === 0) continue;
     const definition = OBSERVATION_COLUMNS.find((item) => item.path === column);
     issues.push({
       severity: "info",
+      severityClass: "informational",
+      issueCategory: "cross_edition",
       issueCode: "cumulative_monthly_delta_not_comparable",
       message: `Cumulative(N) minus cumulative(N-1) could not be compared with monthly(N) for ${counts.notComparable} ${column} row(s) because at least one source cell is blank.`,
       sourcePage: editionData.tables.monthly.pdfPage,
@@ -317,14 +344,29 @@ async function upsertObservationBatch(client, batch) {
        pdf_page = EXCLUDED.pdf_page,
        table_reference = EXCLUDED.table_reference,
        original_state_label = EXCLUDED.original_state_label
+       WHERE ROW(
+         observations.ingestion_run_id, observations.original_value_text,
+         observations.original_value, observations.original_unit, observations.normalized_value,
+         observations.normalized_unit, observations.period_status,
+         observations.measure_definition_status, observations.revision_status,
+         observations.validation_status, observations.printed_page, observations.pdf_page,
+         observations.table_reference, observations.original_state_label
+       ) IS DISTINCT FROM ROW(
+         EXCLUDED.ingestion_run_id, EXCLUDED.original_value_text,
+         EXCLUDED.original_value, EXCLUDED.original_unit, EXCLUDED.normalized_value,
+         EXCLUDED.normalized_unit, EXCLUDED.period_status,
+         EXCLUDED.measure_definition_status, EXCLUDED.revision_status,
+         EXCLUDED.validation_status, EXCLUDED.printed_page, EXCLUDED.pdf_page,
+         EXCLUDED.table_reference, EXCLUDED.original_state_label
+       )
      RETURNING id, source_version_id, window_type, source_row_number, measure, beneficiary_category`,
     values,
   );
   return result.rows;
 }
 
-async function upsertIssues(client, editionData, sourceVersionId, ingestionRunId, issues, cellIndex, geographyObservationIds) {
-  let count = 0;
+async function upsertIssues(client, editionData, sourceVersionId, ingestionRunId, issues, geographyObservationIds) {
+  let changed = 0;
   for (const issue of issues) {
     const tableKind = issue.tableKind ?? "monthly";
     let observationId = null;
@@ -347,11 +389,12 @@ async function upsertIssues(client, editionData, sourceVersionId, ingestionRunId
     }
 
     const issueKey = createIssueKey(editionData.edition.sha256, issue);
-    await client.query(
+    const result = await client.query(
       `INSERT INTO validation_issues (
          ingestion_run_id, source_version_id, observation_id, severity, issue_code,
-         message, source_page, source_row_number, issue_context, issue_key
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10)
+         message, source_page, source_row_number, issue_context, issue_key,
+         severity_class, issue_category
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12)
        ON CONFLICT (issue_key) DO UPDATE SET
          ingestion_run_id = EXCLUDED.ingestion_run_id,
          source_version_id = EXCLUDED.source_version_id,
@@ -361,7 +404,22 @@ async function upsertIssues(client, editionData, sourceVersionId, ingestionRunId
          message = EXCLUDED.message,
          source_page = EXCLUDED.source_page,
          source_row_number = EXCLUDED.source_row_number,
-         issue_context = EXCLUDED.issue_context`,
+         issue_context = EXCLUDED.issue_context,
+         severity_class = EXCLUDED.severity_class,
+         issue_category = EXCLUDED.issue_category
+       WHERE ROW(
+         validation_issues.ingestion_run_id, validation_issues.source_version_id,
+         validation_issues.observation_id, validation_issues.severity,
+         validation_issues.issue_code, validation_issues.message,
+         validation_issues.source_page, validation_issues.source_row_number,
+         validation_issues.issue_context, validation_issues.severity_class,
+         validation_issues.issue_category
+       ) IS DISTINCT FROM ROW(
+         EXCLUDED.ingestion_run_id, EXCLUDED.source_version_id,
+         EXCLUDED.observation_id, EXCLUDED.severity, EXCLUDED.issue_code,
+         EXCLUDED.message, EXCLUDED.source_page, EXCLUDED.source_row_number,
+         EXCLUDED.issue_context, EXCLUDED.severity_class, EXCLUDED.issue_category
+       )`,
       [
         ingestionRunId,
         sourceVersionId,
@@ -373,11 +431,13 @@ async function upsertIssues(client, editionData, sourceVersionId, ingestionRunId
         issue.sourceRowNumber ?? null,
         JSON.stringify(issue.context ?? {}),
         issueKey,
+        issue.severityClass,
+        issue.issueCategory,
       ],
     );
-    count += 1;
+    changed += result.rowCount ?? 0;
   }
-  return count;
+  return { attempted: issues.length, changed };
 }
 
 function summarizeReconciliation(reconciliation) {
@@ -427,13 +487,10 @@ async function importOneEdition(pool, editionData, previousEdition) {
   try {
     await client.query("BEGIN");
 
-    const publicationResult = await client.query(
+    const publicationInsert = await client.query(
       `INSERT INTO source_publications (publisher, title, canonical_url, source_kind)
        VALUES ($1,$2,$3,$4)
-       ON CONFLICT (canonical_url) DO UPDATE SET
-         publisher = EXCLUDED.publisher,
-         title = EXCLUDED.title,
-         source_kind = EXCLUDED.source_kind
+       ON CONFLICT (canonical_url) DO NOTHING
        RETURNING id`,
       [
         editionData.publication.publisher,
@@ -442,7 +499,12 @@ async function importOneEdition(pool, editionData, previousEdition) {
         editionData.publication.sourceKind,
       ],
     );
-    const publicationId = publicationResult.rows[0].id;
+    const publication = publicationInsert.rows[0] ?? (await client.query(
+      "SELECT id FROM source_publications WHERE canonical_url = $1",
+      [PUBLICATION_CANONICAL_URL],
+    )).rows[0];
+    if (!publication) throw new Error("Unable to resolve source publication.");
+    const publicationId = publication.id;
 
     const versionResult = await client.query(
       `INSERT INTO source_versions (
@@ -469,59 +531,68 @@ async function importOneEdition(pool, editionData, previousEdition) {
     const sourceVersionId = sourceVersionResult.rows[0]?.id;
     if (!sourceVersionId) throw new Error(`Unable to resolve source version for ${editionData.edition.editionLabel}.`);
 
-    const runResult = await client.query(
+    const runInsert = await client.query(
       `INSERT INTO ingestion_runs (
          source_version_id, started_at, completed_at, status, extractor_version, report
        ) VALUES ($1,$2,NULL,'running',$3,'{}'::jsonb)
-       ON CONFLICT (source_version_id) WHERE source_version_id IS NOT NULL DO UPDATE SET
-         started_at = EXCLUDED.started_at,
-         completed_at = NULL,
-         status = 'running',
-         extractor_version = EXCLUDED.extractor_version,
-         report = '{}'::jsonb,
-         error_summary = NULL
+       ON CONFLICT (source_version_id) WHERE source_version_id IS NOT NULL DO NOTHING
        RETURNING id`,
       [sourceVersionId, startedAt, EXTRACTOR_VERSION],
     );
-    const ingestionRunId = runResult.rows[0].id;
+    const ingestionRun = runInsert.rows[0] ?? (await client.query(
+      "SELECT id FROM ingestion_runs WHERE source_version_id = $1",
+      [sourceVersionId],
+    )).rows[0];
+    if (!ingestionRun) throw new Error(`Unable to resolve ingestion run for ${editionData.edition.editionLabel}.`);
+    const ingestionRunId = ingestionRun.id;
 
     const geographyIds = new Map();
     for (const tableKind of ["monthly", "cumulative"]) {
       for (const row of editionData.tables[tableKind].rows) {
         if (geographyIds.has(row.stateLabel)) continue;
-        const result = await client.query(
+        const insertedGeography = await client.query(
           `INSERT INTO geographies (
              country_code, geographic_level, source_code, original_label, normalized_label
            ) VALUES ('IN','state_ut',NULL,$1,$2)
            ON CONFLICT (country_code, geographic_level, source_code, original_label)
-           DO UPDATE SET normalized_label = EXCLUDED.normalized_label
+           DO NOTHING
            RETURNING id`,
           [row.stateLabel, row.normalizedStateKey],
         );
-        geographyIds.set(row.stateLabel, result.rows[0].id);
+        const geography = insertedGeography.rows[0] ?? (await client.query(
+          `SELECT id FROM geographies
+           WHERE country_code='IN' AND geographic_level='state_ut'
+             AND source_code IS NULL AND original_label=$1`,
+          [row.stateLabel],
+        )).rows[0];
+        if (!geography) throw new Error(`Unable to resolve geography ${row.stateLabel}.`);
+        geographyIds.set(row.stateLabel, geography.id);
       }
     }
 
-    const schemeResult = await client.query(
+    const schemeInsert = await client.query(
       `INSERT INTO schemes (scheme_code, original_label, normalized_label)
        VALUES ('NFSA','NFSA','nfsa')
-       ON CONFLICT (scheme_code) DO UPDATE SET
-         original_label = EXCLUDED.original_label,
-         normalized_label = EXCLUDED.normalized_label
+       ON CONFLICT (scheme_code) DO NOTHING
        RETURNING id`,
     );
-    const commodityResult = await client.query(
+    const scheme = schemeInsert.rows[0] ?? (await client.query(
+      "SELECT id FROM schemes WHERE scheme_code='NFSA'",
+    )).rows[0];
+    const commodityInsert = await client.query(
       `INSERT INTO commodities (commodity_code, original_label, normalized_label)
        VALUES ('foodgrains','Foodgrains','foodgrains')
-       ON CONFLICT (commodity_code) DO UPDATE SET
-         original_label = EXCLUDED.original_label,
-         normalized_label = EXCLUDED.normalized_label
+       ON CONFLICT (commodity_code) DO NOTHING
        RETURNING id`,
     );
-    const schemeId = schemeResult.rows[0].id;
-    const commodityId = commodityResult.rows[0].id;
+    const commodity = commodityInsert.rows[0] ?? (await client.query(
+      "SELECT id FROM commodities WHERE commodity_code='foodgrains'",
+    )).rows[0];
+    if (!scheme || !commodity) throw new Error("Unable to resolve scheme or commodity dimensions.");
+    const schemeId = scheme.id;
+    const commodityId = commodity.id;
 
-    const { rows: observations, cellIndex } = buildObservationRows(editionData, {
+    const { rows: observations } = buildObservationRows(editionData, {
       sourceVersionId,
       ingestionRunId,
       geographyIds,
@@ -532,41 +603,53 @@ async function importOneEdition(pool, editionData, previousEdition) {
     if (observations.length !== 36 * OBSERVATION_COLUMNS.length * 2) {
       throw new Error(`Observation expansion failed for ${editionData.edition.editionLabel}: ${observations.length} rows.`);
     }
-    const observationIdsByCell = new Map();
+    let changedObservationCount = 0;
     for (let offset = 0; offset < observations.length; offset += INSERT_BATCH_SIZE) {
-      const inserted = await upsertObservationBatch(
+      const changed = await upsertObservationBatch(
         client,
         observations.slice(offset, offset + INSERT_BATCH_SIZE),
       );
-      for (const row of inserted) {
-        const tableKind = row.window_type === "month" ? "monthly" : "cumulative";
-        const key = observationCellKey(
-          tableKind,
-          row.source_row_number,
-          row.measure,
-          row.beneficiary_category,
-        );
-        observationIdsByCell.set(key, row.id);
-      }
+      changedObservationCount += changed.length;
+    }
+    const observationRows = await client.query(
+      `SELECT id, window_type, source_row_number, measure, beneficiary_category
+       FROM observations WHERE source_version_id = $1`,
+      [sourceVersionId],
+    );
+    const observationIdsByCell = new Map();
+    for (const row of observationRows.rows) {
+      const tableKind = row.window_type === "month" ? "monthly" : "cumulative";
+      observationIdsByCell.set(observationCellKey(
+        tableKind,
+        row.source_row_number,
+        row.measure,
+        row.beneficiary_category,
+      ), row.id);
     }
     if (observationIdsByCell.size !== observations.length) {
-      throw new Error(`Observation upsert returned ${observationIdsByCell.size}/${observations.length} rows.`);
+      throw new Error(`Observed ${observationIdsByCell.size}/${observations.length} stored rows after upsert.`);
     }
 
-    const issueCount = await upsertIssues(
+    const issueResult = await upsertIssues(
       client,
       editionData,
       sourceVersionId,
       ingestionRunId,
       issues,
-      cellIndex,
       observationIdsByCell,
     );
-    const issueCounts = Object.fromEntries(
+    const issueCount = issueResult.attempted;
+    const countBy = (keyOf) => Object.fromEntries(
       Object.entries(issues.reduce((counts, issue) => {
-        counts[issue.issueCode] = (counts[issue.issueCode] ?? 0) + 1;
+        const key = keyOf(issue);
+        counts[key] = (counts[key] ?? 0) + 1;
         return counts;
       }, {})).sort(([left], [right]) => left.localeCompare(right)),
+    );
+    const issueCounts = countBy((issue) => issue.issueCode);
+    const severityCounts = countBy((issue) => issue.severityClass);
+    const categorySeverityCounts = countBy(
+      (issue) => `${issue.issueCategory}:${issue.severityClass}`,
     );
     const nullValueCount = observations.filter((row) => row.originalValueText === null).length;
     const report = {
@@ -576,18 +659,26 @@ async function importOneEdition(pool, editionData, previousEdition) {
         bytes: editionData.edition.bytes,
       },
       observations: { upserted: observations.length, nullValues: nullValueCount },
-      validationIssues: { upserted: issueCount, byCode: issueCounts },
+      validationIssues: {
+        upserted: issueCount,
+        byCode: issueCounts,
+        bySeverity: severityCounts,
+        byCategorySeverity: categorySeverityCounts,
+      },
       reconciliation: summarizeReconciliation(reconciliation),
       reportedTotals: {
         monthly: editionData.tables.monthly.reportedTotals,
         cumulative: editionData.tables.cumulative.reportedTotals,
       },
     };
-    await client.query(
+    const runStatus = issueCount ? "review_required" : "succeeded";
+    const runUpdate = await client.query(
       `UPDATE ingestion_runs
        SET completed_at = now(), status = $2, report = $3::jsonb
-       WHERE id = $1`,
-      [ingestionRunId, issueCount ? "review_required" : "succeeded", JSON.stringify(report)],
+       WHERE id = $1
+         AND ROW(status, report, extractor_version)
+             IS DISTINCT FROM ROW($2, $3::jsonb, $4)`,
+      [ingestionRunId, runStatus, JSON.stringify(report), EXTRACTOR_VERSION],
     );
 
     const counts = await globalTableCounts(client);
@@ -597,9 +688,17 @@ async function importOneEdition(pool, editionData, previousEdition) {
       sourceVersionId: String(sourceVersionId),
       ingestionRunId: String(ingestionRunId),
       observations: observations.length,
+      changedObservations: changedObservationCount,
       nullValues: nullValueCount,
       validationIssues: issueCount,
+      changedIssues: issueResult.changed,
+      ingestionRunChanged: (runUpdate.rowCount ?? 0) > 0,
+      noOp: changedObservationCount === 0
+        && issueResult.changed === 0
+        && (runUpdate.rowCount ?? 0) === 0,
       issuesByCode: issueCounts,
+      issuesBySeverity: severityCounts,
+      issuesByCategorySeverity: categorySeverityCounts,
       cumulativeDelta: reconciliation.cumulativeMinusPreviousVsMonthly,
       counts,
     };
