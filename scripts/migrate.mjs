@@ -1,7 +1,19 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
+import { loadEnvFile } from "node:process";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
+
+const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
+const envFilePath = path.resolve(scriptDirectory, "../.env");
+
+try {
+  loadEnvFile(envFilePath);
+} catch (error) {
+  if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) {
+    throw error;
+  }
+}
 
 const { Pool } = pg;
 const connectionString = process.env.DATABASE_URL;
@@ -10,7 +22,6 @@ if (!connectionString) {
   throw new Error("DATABASE_URL is required to run migrations.");
 }
 
-const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const migrationsDirectory = path.resolve(scriptDirectory, "../db/migrations");
 const migrationFiles = (await readdir(migrationsDirectory))
   .filter((name) => /^\d+_[a-z0-9_]+\.sql$/.test(name))
