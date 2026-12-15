@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "publisher": "Department of Food and Public Distribution",
+  "publicationTitle": "Foodgrains Bulletin",
+  "sourceKind": "dfpd_foodgrains_bulletin",
+  "editions": [
+    {
+      "editionLabel": "May 2026",
+      "periodMonth": "2026-05",
+      "slug": "may-2026",
+      "sourceUrl": "https://dfpd.gov.in/WriteReadData/FoodBulletinUploadDocuments/8e362a0a-a5b9-45e1-9956-131f4a9c8755_Foodgrains%20Bulletin%20For%20May,%202026.pdf",
+      "sha256": "78d1826eb3443bfaf908f91b56f028ed3c6cef92abbf19761748c698086a4409",
+      "bytes": 4792746,
+      "pdfPages": {
+        "monthly": 18,
+        "cumulative": 19
+      },
+      "expectedRows": {
+        "stateUt": 36,
+        "total": 1
+      },
+      "expectedNumericColumns": 11,
+      "unit": "thousand tons"
+    },
+    {
+      "editionLabel": "June 2026",
+      "periodMonth": "2026-06",
+      "slug": "june-2026",
+      "sourceUrl": "https://dfpd.gov.in/WriteReadData/FoodBulletinUploadDocuments/48f3520f-542f-45f5-b572-3f0accb8e46f_Foodgrains%20Bulletin%20For%20June,%202026.pdf",
+      "sha256": "402d650efe52875e2846e7f762a144f52b98d2790c2fef5fc012af935200677d",
+      "bytes": 4843964,
+      "pdfPages": {
+        "monthly": 18,
+        "cumulative": 19
+      },
+      "expectedRows": {
+        "stateUt": 36,
+        "total": 1
+      },
+      "expectedNumericColumns": 11,
+      "unit": "thousand tons"
+    },
+    {
+      "editionLabel": "July 2026",
+      "periodMonth": "2026-07",
+      "slug": "july-2026",
+      "sourceUrl": "https://dfpd.gov.in/WriteReadData/FoodBulletinUploadDocuments/de6e88e0-5f63-4878-94f4-9e2941ad4aed_Foodgrains%20Bulletin%20For%20July,%202026.pdf",
+      "sha256": "21b459010377db5ed2c9447f5677ca0261105c41212de4a7cb7059a4c4fc2d20",
+      "bytes": 4817673,
+      "pdfPages": {
+        "monthly": 18,
+        "cumulative": 19
+      },
+      "expectedRows": {
+        "stateUt": 36,
+        "total": 1
+      },
+      "expectedNumericColumns": 11,
+      "unit": "thousand tons"
+    },
+    {
+      "editionLabel": "August 2026",
+      "periodMonth": "2026-08",
+      "slug": "august-2026",
+      "sourceUrl": "https://dfpd.gov.in/WriteReadData/FoodBulletinUploadDocuments/98bc51cb-3af5-4a3f-b909-15cb8ca89970_Foodgrains%20Bulletin%20For%20August,%202026.pdf",
+      "sha256": "f77f95c071c0b422ba64119417ae5d4882c133ef5462e2e2ed1f6301b1babfb5",
+      "bytes": 4804183,
+      "pdfPages": {
+        "monthly": 18,
+        "cumulative": 19
+      },
+      "expectedRows": {
+        "stateUt": 36,
+        "total": 1
+      },
+      "expectedNumericColumns": 11,
+      "unit": "thousand tons"
+    },
+    {
+      "editionLabel": "September 2026",
+      "periodMonth": "2026-09",
+      "slug": "september-2026",
+      "sourceUrl": "https://dfpd.gov.in/WriteReadData/FoodBulletinUploadDocuments/1e54dccb-1f02-4f3b-98d1-7db300d58054_Foodgrains%20Bulletin%20For%20September,%202026.pdf",
+      "sha256": "df4d91382c469ada15ca367e1230a44003ce4344711e4015853d243d6457c188",
+      "bytes": 4795991,
+      "pdfPages": {
+        "monthly": 18,
+        "cumulative": 19
+      },
+      "expectedRows": {
+        "stateUt": 36,
+        "total": 1
+      },
+      "expectedNumericColumns": 11,
+      "unit": "thousand tons"
+    }
+  ]
+}
