@@ -2,13 +2,16 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { getDataMode, type DataMode } from "@/lib/data-mode";
 
-const navigation = [
-  { href: "/", label: "Overview" },
-  { href: "/explorer", label: "State / UT explorer" },
-  { href: "/trends", label: "Trends" },
-  { href: "/data-quality", label: "Data quality" },
-  { href: "/methodology", label: "Methodology" },
-];
+function navigationFor(mode: DataMode | null) {
+  return [
+    { href: "/", label: "Overview" },
+    { href: "/explorer", label: "Explorer" },
+    ...(mode === "postgres" ? [{ href: "/compare", label: "Compare editions" }] : []),
+    ...(mode !== "postgres" ? [{ href: "/trends", label: "Trends" }] : []),
+    { href: "/data-quality", label: "Data quality" },
+    { href: "/methodology", label: "Methodology" },
+  ];
+}
 
 function resolveDataMode(): DataMode | null {
   try {
@@ -20,6 +23,7 @@ function resolveDataMode(): DataMode | null {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const mode = resolveDataMode();
+  const navigation = navigationFor(mode);
 
   return (
     <div className="app-frame">
@@ -91,7 +95,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
           {children}
           <footer className="site-footer">
-            <span>PDS Insight · Phase 0 data evidence remains incomplete</span>
+            <span>
+              Source: DFPD Foodgrains Bulletin, May–September 2026 editions.
+              Reuse permission requested from DFPD; export disabled.
+            </span>
             <a href="https://dfpd.gov.in/WriteReadData/FoodBulletinUploadDocuments/8e362a0a-a5b9-45e1-9956-131f4a9c8755_Foodgrains%20Bulletin%20For%20May,%202026.pdf">
               May 2026 DFPD source bulletin
             </a>

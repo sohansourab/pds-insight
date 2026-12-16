@@ -438,6 +438,41 @@ export async function getPostgresApiQuality() {
   };
 }
 
+export async function getPostgresPrintedTotal(
+  edition: string,
+  windowType: "month" | "cumulative",
+) {
+  const result = await getPostgresPool().query<{
+    report: JsonRecord | null;
+    printed_page: number;
+    pdf_page: number;
+    unit: string;
+  } & QueryResultRow>(`
+    SELECT ir.report, min(o.printed_page)::int AS printed_page,
+      min(o.pdf_page)::int AS pdf_page, min(o.original_unit) AS unit
+    FROM ingestion_runs ir
+    JOIN source_versions sv ON sv.id=ir.source_version_id
+    JOIN observations o ON o.source_version_id=sv.id
+    WHERE sv.edition_label=$1 AND o.window_type=$2
+    GROUP BY ir.report
+    ORDER BY max(ir.completed_at) DESC
+    LIMIT 1
+  `, [edition, windowType]);
+  const row = result.rows[0];
+  if (!row) return null;
+  const kind = windowType === "month" ? "monthly" : "cumulative";
+  const values = asRecord(asRecord(asRecord(row.report)?.reportedTotals)?.[kind]);
+  if (!values) return null;
+  return {
+    stateLabel: "Total" as const,
+    sourceRowNumber: null,
+    printedPage: row.printed_page,
+    pdfPage: row.pdf_page,
+    unit: row.unit,
+    values,
+  };
+}
+
 export async function getPostgresObservationPage(filters: ObservationFilter) {
   assertPostgresMode("Observation API reads are disabled in local-review mode.");
   const pool = getPostgresPool();
@@ -458,48 +493,9 @@ export async function getPostgresObservationPage(filters: ObservationFilter) {
       [...values, filters.limit, filters.offset],
     ),
   ]);
-  let printedTotal: {
-    stateLabel: "Total";
-    sourceRowNumber: null;
-    printedPage: number;
-    pdfPage: number;
-    unit: string;
-    values: JsonRecord;
-  } | null = null;
-  if (filters.edition && filters.windowType) {
-    const totals = await pool.query<{
-      report: JsonRecord | null;
-      printed_page: number;
-      pdf_page: number;
-      unit: string;
-    } & QueryResultRow>(`
-      SELECT ir.report, min(o.printed_page)::int AS printed_page,
-        min(o.pdf_page)::int AS pdf_page, min(o.original_unit) AS unit
-      FROM ingestion_runs ir
-      JOIN source_versions sv ON sv.id=ir.source_version_id
-      JOIN observations o ON o.source_version_id=sv.id
-      WHERE sv.edition_label=$1 AND o.window_type=$2
-      GROUP BY ir.report
-      ORDER BY max(ir.completed_at) DESC
-      LIMIT 1
-    `, [filters.edition, filters.windowType]);
-    const result = totals.rows[0];
-    if (result) {
-      const kind = filters.windowType === "month" ? "monthly" : "cumulative";
-      const reportedTotals = asRecord(asRecord(result.report)?.reportedTotals);
-      const values = asRecord(reportedTotals?.[kind]);
-      if (values) {
-        printedTotal = {
-          stateLabel: "Total",
-          sourceRowNumber: null,
-          printedPage: result.printed_page,
-          pdfPage: result.pdf_page,
-          unit: result.unit,
-          values,
-        };
-      }
-    }
-  }
+  const printedTotal = filters.edition && filters.windowType
+    ? await getPostgresPrintedTotal(filters.edition, filters.windowType)
+    : null;
   const observations = rowsResult.rows.map(toApiObservation);
   return {
     mode: "postgres" as const,

@@ -589,6 +589,27 @@ thead th:not(:first-child) {
   color: var(--green-dark);
 }
 
+.cell-flag {
+  margin-left: 6px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.total-row th,
+.total-row td {
+  background: #f7f9f7;
+  font-weight: 700;
+}
+
+.section-heading form.table-controls {
+  margin-bottom: 0;
+  flex-wrap: wrap;
+}
+
+.section-heading form.table-controls .button {
+  align-self: end;
+}
+
 .empty-state {
   display: grid;
   min-height: 255px;
