@@ -67,7 +67,7 @@ function ExplorerError({ error }: { error: unknown }) {
     <>
       <PageHeading
         eyebrow="State / UT explorer"
-        title="Inspect source values, not rankings."
+        title="Inspect source values as printed."
         description="This view could not read the configured dataset."
       />
       <DataErrorState error={error} />
@@ -84,7 +84,7 @@ function PostgresExplorer({
     <>
       <PageHeading
         eyebrow="State / UT explorer"
-        title="Inspect source values, not rankings."
+        title="Inspect source values as printed."
         description="Filter by edition, window, measure, and category. Values stay in the bulletin's original unit and are never combined across editions or windows."
       />
       <ExplorerTable {...data} />
@@ -102,7 +102,7 @@ function DemoExplorer({
     <>
       <PageHeading
         eyebrow="State / UT explorer"
-        title="Inspect source values, not rankings."
+        title="Inspect source values as printed."
         description={mode === "demo"
           ? "Search the limited source excerpt and switch between measures. Values remain in the bulletin's original unit."
           : "Search all extracted State/UT rows locally. Values remain unvalidated and in the bulletin's original unit."}
@@ -112,7 +112,7 @@ function DemoExplorer({
           <strong>Coverage warning</strong>
           <p>
             The excerpt contains three of the source table&apos;s 36 State/UT rows.
-            It cannot support national totals, rankings, or regional conclusions.
+            It cannot support national totals or regional conclusions.
           </p>
         </div>
       ) : (

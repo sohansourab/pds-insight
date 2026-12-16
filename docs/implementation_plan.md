@@ -64,11 +64,17 @@
    issues. Verified on 2026-12-16 against 5 editions and 3,960 observations.
    Metric safeguards and CSV formula-injection handling are tested. Exports
    remain gated.
-5. **Application views — in progress.** Overview, searchable/sortable
-   explorer, edition comparison, data-quality/provenance, and methodology
-   views exist. Comparable trends remain blocked; a distribution series is
-   never presented. No map is shown because a verified geographic mapping
-   source is not established.
+5. **Application views — complete for database mode.** Overview summarises
+   the five editions and the distribution flag. Explorer filters edition,
+   window, measure, and category, with search, accessible sorting, all 36
+   State/UT rows plus the printed total, and missing cells shown as an em dash
+   with the tooltip “not reported in source”. Compare editions shows only
+   monthly allocation and offtake as published per edition, with the
+   cross-edition badge and the offtake-to-allocation ratio plus its caveat.
+   Data quality exposes the measure-level distribution flag, material cases,
+   and missing cells; Methodology states the severity, status, and wording
+   rules. The footer carries source attribution and the reuse request. No
+   distribution series, merged cross-edition series, map, or export is shown.
 6. **Verification and handoff — complete for available tools.** Lint,
    TypeScript, unit tests, Python tests, production dependency audit,
    production build, lockfile dry run, and Playwright E2E have passed. Database
@@ -84,6 +90,12 @@
   comparable`; observations pagination `total=3960` and filtered pages with
   `total` preserved. Invalid `limit`/`window` values returned HTTP 400 with
   code `INVALID_FILTERS`.
+- On 2026-12-16, lint, TypeScript, 40 Vitest tests, 6 Node import tests, the
+  production build, and 8 Playwright tests against the PostgreSQL-mode app all
+  passed. The E2E checks cover overview, explorer search/sort, the 36 rows plus
+  total, the missing-cell em dash and tooltip, compare badges, the ratio
+  caveat, data quality, methodology, the blocked trends view, and API
+  validation/export gating.
 - Previous baseline runs passed lint, TypeScript, unit, build, and E2E checks;
   they predate the current local-history chart changes and do not validate them.
 - `python3 -m unittest discover -s tests_python -v` — 12 tests passed,

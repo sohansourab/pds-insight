@@ -289,7 +289,7 @@ export default async function DataQualityPage() {
           </div>
           <p className="table-footnote">
             Compare view marks the same cases with a badge. The badge is
-            informational and does not imply that either printed value is wrong.
+            informational; both values remain as printed.
           </p>
         </section>
 

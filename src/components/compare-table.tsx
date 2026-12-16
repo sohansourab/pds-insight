@@ -185,7 +185,7 @@ export function CompareTable({
       </div>
       <p className="table-footnote">
         Each column is an independent bulletin edition shown as printed. A
-        difference between columns is not a growth rate or a comparable series.
+        difference between columns is not a comparable time series.
       </p>
     </section>
   );
@@ -275,7 +275,7 @@ export function RatioTable({
         not measure utilization, entitlement fulfillment, or any comparison
         beyond these two reported quantities. A zero allocation returns not
         applicable; a ratio above 100% requires checking carryover and period
-        alignment, not an assumption about cause.
+        alignment, not an assumption about how the two values arose.
       </p>
       <div className="table-controls">
         <label className="field">

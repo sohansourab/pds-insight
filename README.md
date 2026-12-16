@@ -5,15 +5,15 @@ reported for India's Public Distribution System.
 
 ## Current evidence status
 
-The application defaults to **demo mode** and displays three visually checked
-State/UT rows from the DFPD May 2026 Foodgrains Bulletin. This is not a complete
-dataset. The edition's fiscal-year labels conflict, the State/UT
-“Distribution” measure is operationally undefined, historical editions have
-not been verified as a comparable series, and reuse permission is unresolved.
-Accordingly, the app does not calculate trend or distribution ratios, rank
-States, or enable CSV exports. Local-review mode can display the bulletin's
-own earlier-year all-scheme summary, but it is explicitly not a verified
-comparable trend.
+The default mode reads the five imported DFPD Foodgrains Bulletin editions
+(May–September 2026) from PostgreSQL and displays their State/UT rows as
+published. Report labels conflict across editions, the State/UT
+“Distribution” measure is operationally undefined and does not reconcile
+across editions, and reuse permission is unresolved. Accordingly, the app
+never presents a distribution series or a merged cross-edition time series,
+and CSV exports stay disabled. Set `PDS_DATA_MODE=demo` for the three-row
+review excerpt or `PDS_DATA_MODE=local-review` for the development-only
+staging extract.
 
 The current data-source and metric evidence is documented in
 [`docs/data_source_spec.md`](./docs/data_source_spec.md) and
@@ -29,8 +29,9 @@ npm ci
 npm run dev
 ```
 
-Open <http://localhost:3000>. Demo mode does not require PostgreSQL or an
-environment file.
+Open <http://localhost:3000>. The default database mode needs `DATABASE_URL`
+(or `DATABASE_URL_POOLED`) in `.env`. Demo mode does not require PostgreSQL:
+start with `PDS_DATA_MODE=demo`.
 
 To smoke-test the standalone production output locally:
 
@@ -67,8 +68,9 @@ npm run data:ingest
 ```
 
 The raw PDF and review artifacts are written beneath `data/`, which is ignored
-by Git. Do not treat successful retrieval or extraction as permission to
-redistribute the source.
+by Git. Five editions are pinned in `config/editions.json` and imported with
+`npm run data:import`; October 2026 is quarantined. Do not treat successful
+retrieval or extraction as permission to redistribute the source.
 
 The source-specific May 2026 parser is restricted to the reviewed PDF checksum
 and PDF pages 17–18 (printed pages 14–15). It preserves source decimal strings,
