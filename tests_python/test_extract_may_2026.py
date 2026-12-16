@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from scripts.poppler import resolve_pdftotext
 from scripts.extract_may_2026_state_table import (
     TableExtractionError,
     extract_configured_editions,
@@ -22,6 +23,16 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 CONFIG_PATH = REPO_ROOT / "config" / "editions.json"
 EDITIONS = load_editions(CONFIG_PATH)
 EDITION_BY_SLUG = {edition["slug"]: edition for edition in EDITIONS}
+
+
+def _resolved_poppler() -> str | None:
+    try:
+        return resolve_pdftotext()
+    except RuntimeError:
+        return None
+
+
+PDFTOTEXT = _resolved_poppler()
 
 
 class NumericFieldTests(unittest.TestCase):
@@ -103,15 +114,15 @@ class TableGuardTests(unittest.TestCase):
 class RealEditionIntegrationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.pdftotext = shutil.which("pdftotext")
+        cls.pdftotext = PDFTOTEXT
 
     @unittest.skipUnless(
-        shutil.which("pdftotext")
+        PDFTOTEXT
         and all(
             (REPO_ROOT / "data" / "raw" / f"{edition['slug']}-{edition['sha256'][:12]}.pdf").is_file()
             for edition in EDITIONS
         ),
-        "all five pinned local PDFs and pdftotext are required for source integration validation",
+        "all five pinned local PDFs and Poppler pdftotext are required for source integration validation",
     )
     def test_extracts_all_five_monthly_and_cumulative_tables(self):
         reports = extract_configured_editions(REPO_ROOT / "data")
@@ -127,9 +138,9 @@ class RealEditionIntegrationTests(unittest.TestCase):
             self.assertEqual(report["page_checks"]["cumulative"]["totalNumericColumns"], 11)
 
     @unittest.skipUnless(
-        shutil.which("pdftotext")
+        PDFTOTEXT
         and (REPO_ROOT / "data" / "raw" / f"september-2026-{EDITION_BY_SLUG['september-2026']['sha256'][:12]}.pdf").is_file(),
-        "the pinned September PDF and pdftotext are required for source integration validation",
+        "the pinned September PDF and Poppler pdftotext are required for source integration validation",
     )
     def test_september_odisha_monthly_distribution_blanks_are_null(self):
         edition = EDITION_BY_SLUG["september-2026"]

@@ -8,7 +8,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -17,6 +16,12 @@ from decimal import Decimal
 from pathlib import Path
 from statistics import median
 from typing import Any
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
+
+from scripts.poppler import resolve_pdftotext  # noqa: E402
 
 STATE_LABELS = (
     "Andhra Pradesh",
@@ -495,9 +500,7 @@ def extract_edition(
             "The pinned value was not changed."
         )
 
-    pdftotext = shutil.which("pdftotext")
-    if not pdftotext:
-        raise RuntimeError("pdftotext is required to extract the pinned tables.")
+    pdftotext = resolve_pdftotext()
     pages: dict[str, Any] = {}
     for table_kind in ("monthly", "cumulative"):
         pdf_page = edition["pdfPages"][table_kind]

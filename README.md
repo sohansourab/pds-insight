@@ -21,8 +21,11 @@ The current data-source and metric evidence is documented in
 
 ## Local development
 
-Requirements: Node.js 22.x and npm. Python 3.12 and the `pdftotext` command
-are needed for bulletin staging/extraction and the Python tests.
+Requirements: Node.js 22.x and npm. Python 3.12 and Poppler's `pdftotext` and
+`pdfinfo` commands are needed for bulletin staging/extraction and the Python
+tests. Git for Windows ships Xpdf under the same command names; set
+`POPPLER_BIN` to the Poppler `bin` directory when Poppler is not first on
+`PATH`. The scripts reject non-Poppler tools.
 
 ```sh
 npm ci

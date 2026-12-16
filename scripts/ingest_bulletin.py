@@ -8,7 +8,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -18,6 +17,12 @@ from typing import Any
 from urllib.error import URLError
 from urllib.parse import unquote, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
+
+from scripts.poppler import resolve_pdfinfo, resolve_pdftotext  # noqa: E402
 
 ALLOWED_HOST = "dfpd.gov.in"
 ALLOWED_PATH = "/WriteReadData/FoodBulletinUploadDocuments/"
@@ -61,9 +66,7 @@ def safe_slug(value: str) -> str:
 
 
 def parse_pdf_info(pdf_path: Path) -> dict[str, str | None]:
-    pdfinfo = shutil.which("pdfinfo")
-    if not pdfinfo:
-        raise RuntimeError("pdfinfo is required to record PDF page/version metadata.")
+    pdfinfo = resolve_pdfinfo()
     result = subprocess.run(
         [pdfinfo, str(pdf_path)],
         check=True,
@@ -166,9 +169,7 @@ def retrieve_bulletin(
             temporary_pdf_path.unlink(missing_ok=True)
 
     pdf_metadata = parse_pdf_info(pdf_path)
-    pdftotext = shutil.which("pdftotext")
-    if not pdftotext:
-        raise RuntimeError("pdftotext is required to stage bulletin text.")
+    pdftotext = resolve_pdftotext()
     extracted = subprocess.run(
         [pdftotext, "-layout", str(pdf_path), str(text_path)],
         check=True,
