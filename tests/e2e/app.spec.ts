@@ -30,6 +30,7 @@ test("the explorer searches, sorts, and shows all 36 rows plus the printed total
     name: "Inspect source values as printed.",
   })).toBeVisible();
   await expect(page.getByRole("row", { name: /Total \(as printed\)/ })).toBeVisible();
+  await expect(page.locator("tbody tr")).toHaveCount(37);
 
   await page.getByRole("searchbox", { name: "Search State / UT" }).fill("Goa");
   await expect(page.getByRole("row", { name: /Goa/ })).toBeVisible();
@@ -37,8 +38,32 @@ test("the explorer searches, sorts, and shows all 36 rows plus the printed total
 
   await page.getByRole("searchbox", { name: "Search State / UT" }).fill("");
   const firstDataRow = page.getByRole("row").nth(1);
-  await page.getByRole("button", { name: "Sort State / UT descending" }).click();
+  await page.getByRole("button", { name: "Sort State / UT descending" }).focus();
+  await page.keyboard.press("Enter");
   await expect(firstDataRow.getByRole("rowheader")).toContainText("West Bengal");
+});
+
+test("edition and window controls load different printed tables", async ({ page }) => {
+  await page.goto("/explorer");
+  const totalRow = page.getByRole("row", { name: /Total \(as printed\)/ });
+  // Cell 0 is the source row placeholder; cell 1 is the AAY column, whose
+  // printed total differs across editions (the printed grand total does not).
+  const aayTotal = totalRow.getByRole("cell").nth(1);
+  const defaultMonthly = await aayTotal.textContent();
+
+  await page.getByRole("combobox", { name: "Edition" }).selectOption("May 2026");
+  await expect(page).toHaveURL(/edition=May/);
+  await expect.poll(() => aayTotal.textContent()).not.toBe(defaultMonthly);
+  const mayMonthly = await aayTotal.textContent();
+
+  await page.getByRole("combobox", { name: "Edition" }).selectOption("September 2026");
+  await expect(page).toHaveURL(/edition=September/);
+  await expect.poll(() => aayTotal.textContent()).not.toBe(mayMonthly);
+  const septemberMonthly = await aayTotal.textContent();
+
+  await page.getByRole("combobox", { name: "Window" }).selectOption("cumulative");
+  await expect(page).toHaveURL(/window=cumulative/);
+  await expect.poll(() => aayTotal.textContent()).not.toBe(septemberMonthly);
 });
 
 test("missing cells render as an em dash with the source tooltip", async ({ page }) => {
@@ -46,7 +71,10 @@ test("missing cells render as an em dash with the source tooltip", async ({ page
   await page.getByRole("combobox", { name: "Measure" })
     .selectOption("distribution");
   const odisha = page.getByRole("row", { name: /Odisha/ });
-  await expect(odisha.getByTitle("not reported in source")).toHaveCount(2);
+  const missingCells = odisha.getByTitle("not reported in source");
+  await expect(missingCells).toHaveCount(2);
+  await expect(missingCells.first()).toHaveText("—");
+  await expect(missingCells.last()).toHaveText("—");
   await expect(page.getByRole("row", { name: /Total \(as printed\)/ })).toBeVisible();
 });
 
@@ -55,11 +83,18 @@ test("compare editions marks cross-edition cases and shows the ratio with its ca
   await expect(page.getByRole("heading", { name: "Editions stay separate." })).toBeVisible();
   await expect(page.getByText(CROSS_EDITION_TOOLTIP).first()).toBeVisible();
   await expect(page.getByTitle(CROSS_EDITION_TOOLTIP)).toHaveCount(3);
+  await expect(page.getByText(/Distribution is not shown in this comparison/)).toBeVisible();
+  await expect(page.locator(".recharts-wrapper")).toHaveCount(0);
   await expect(page.getByRole("heading", {
     name: /Offtake-to-allocation ratio · September 2026/,
   })).toBeVisible();
   await expect(page.getByText(/Descriptive only/)).toBeVisible();
   await expect(page.getByRole("row", { name: /Total \(as printed\)/ })).toHaveCount(2);
+});
+
+test("the removed trends route returns 404", async ({ request }) => {
+  const response = await request.get("/trends");
+  expect(response.status()).toBe(404);
 });
 
 test("data quality exposes the measure flag, material cases, and missing cells", async ({ page }) => {
@@ -99,7 +134,7 @@ test("CSP headers load every page without console errors", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("APIs validate filters, return Neon data, and keep exports gated", async ({ request }) => {
+test("APIs validate filters, return database data, and keep exports gated", async ({ request }) => {
   const invalidFilters = await request.get("/api/v1/observations?limit=500");
   expect(invalidFilters.status()).toBe(400);
 
@@ -155,4 +190,17 @@ test("APIs validate filters, return Neon data, and keep exports gated", async ({
   expect(healthResponse.ok()).toBeTruthy();
   const health = await healthResponse.json();
   expect(health.counts.editions).toBe(5);
+});
+
+test("API rate limiting returns 429 with a retry hint", async ({ request }) => {
+  const headers = { "x-forwarded-for": "203.0.113.250" };
+  for (let index = 0; index < 60; index += 1) {
+    const allowed = await request.get("/api/v1/health", { headers });
+    expect(allowed.status()).toBe(200);
+  }
+
+  const limited = await request.get("/api/v1/health", { headers });
+  expect(limited.status()).toBe(429);
+  expect(limited.headers()["retry-after"]).toMatch(/^[1-9]\d*$/);
+  expect((await limited.json()).code).toBe("RATE_LIMITED");
 });

@@ -134,6 +134,12 @@ export default async function ComparePage({
         title="Editions stay separate."
         description="Monthly allocation and offtake for one category, shown as published in each edition. Cells are not merged into a comparable series."
       />
+      <p className="inline-warning" role="note">
+        Distribution is not shown in this comparison. The State/UT Distribution
+        measure is not operationally defined in the bulletin and does not
+        reconcile across editions, so no distribution series or chart is
+        presented.
+      </p>
       <CompareTable
         editions={data.editions}
         cells={data.cells}
