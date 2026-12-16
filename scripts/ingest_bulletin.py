@@ -5,12 +5,15 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 import re
+import ssl
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -28,6 +31,14 @@ ALLOWED_HOST = "dfpd.gov.in"
 ALLOWED_PATH = "/WriteReadData/FoodBulletinUploadDocuments/"
 MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024
 DOWNLOAD_TIMEOUT_SECONDS = 30
+DOWNLOAD_ATTEMPTS = 3
+RETRYABLE_NETWORK_ERRORS = (
+    URLError,
+    TimeoutError,
+    ConnectionError,
+    ssl.SSLError,
+    http.client.HTTPException,
+)
 
 
 def validate_source_url(url: str) -> None:
@@ -106,13 +117,9 @@ def verify_pinned_pdf(
         )
 
 
-def retrieve_bulletin(
+def _download_bulletin(
     url: str,
-    edition: str,
-    data_dir: Path,
-    expected_sha256: str | None = None,
-    expected_bytes: int | None = None,
-) -> dict[str, Any]:
+) -> tuple[bytes, int, Any, str]:
     validate_source_url(url)
     request = Request(
         url,
@@ -132,14 +139,75 @@ def retrieve_bulletin(
             raise ValueError("PDF exceeds the configured 20 MiB size limit.")
         final_url = response.geturl()
         validate_source_url(final_url)
+    return content, status, headers, final_url
+
+
+def download_bulletin_with_retries(url: str) -> tuple[bytes, int, Any, str]:
+    last_error: BaseException | None = None
+    for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
+        try:
+            return _download_bulletin(url)
+        except RETRYABLE_NETWORK_ERRORS as error:
+            last_error = error
+            if attempt == DOWNLOAD_ATTEMPTS:
+                break
+            time.sleep(min(2 ** (attempt - 1), 4))
+    raise RuntimeError(
+        f"DFPD download failed after {DOWNLOAD_ATTEMPTS} attempts for {url}: {last_error}"
+    ) from last_error
+
+
+def read_verified_cached_pdf(
+    data_dir: Path,
+    edition: str,
+    expected_sha256: str | None,
+    expected_bytes: int | None,
+) -> bytes | None:
+    if expected_sha256 is None or expected_bytes is None:
+        return None
+    pdf_path = data_dir / "raw" / f"{safe_slug(edition)}-{expected_sha256[:12]}.pdf"
+    if not pdf_path.is_file():
+        return None
+    content = pdf_path.read_bytes()
+    try:
+        verify_pinned_pdf(
+            edition, hashlib.sha256(content).hexdigest(), len(content),
+            expected_sha256, expected_bytes,
+        )
+    except ValueError as error:
+        raise ValueError(
+            f"Cached PDF for {edition} failed verification: {error}"
+        ) from error
+    return content
+
+
+def retrieve_bulletin(
+    url: str,
+    edition: str,
+    data_dir: Path,
+    expected_sha256: str | None = None,
+    expected_bytes: int | None = None,
+) -> dict[str, Any]:
+    if (expected_sha256 is None) != (expected_bytes is None):
+        raise ValueError("Pinned SHA-256 and byte count must be provided together.")
+    cached_content = read_verified_cached_pdf(
+        data_dir, edition, expected_sha256, expected_bytes
+    )
+    if cached_content is None:
+        content, status, headers, final_url = download_bulletin_with_retries(url)
+        retrieval_method = "network"
+    else:
+        content = cached_content
+        status = None
+        headers = {}
+        final_url = url
+        retrieval_method = "cached-verified"
     retrieved_at = datetime.now(timezone.utc)
 
     if not content.startswith(b"%PDF-"):
         raise ValueError("Response did not contain a PDF file.")
 
     digest = hashlib.sha256(content).hexdigest()
-    if (expected_sha256 is None) != (expected_bytes is None):
-        raise ValueError("Pinned SHA-256 and byte count must be provided together.")
     if expected_sha256 is not None and expected_bytes is not None:
         verify_pinned_pdf(edition, digest, len(content), expected_sha256, expected_bytes)
     slug = safe_slug(edition)
@@ -185,6 +253,7 @@ def retrieve_bulletin(
         "edition": edition,
         "source_url": final_url,
         "retrieved_at": retrieved_at.isoformat(),
+        "retrieval_method": retrieval_method,
         "http": {
             "status": status,
             "content_type": headers.get("Content-Type"),

@@ -73,7 +73,11 @@ npm run data:ingest
 The raw PDF and review artifacts are written beneath `data/`, which is ignored
 by Git. Five editions are pinned in `config/editions.json` and imported with
 `npm run data:import`; October 2026 is quarantined. Do not treat successful
-retrieval or extraction as permission to redistribute the source.
+retrieval or extraction as permission to redistribute the source. When a
+pinned PDF already exists under `data/raw` and matches its configured SHA-256,
+ingestion reuses it without a network request. Network failures are retried up
+to three times; a hash or byte-count mismatch fails immediately and is never
+retried.
 
 The source-specific May 2026 parser is restricted to the reviewed PDF checksum
 and PDF pages 17–18 (printed pages 14–15). It preserves source decimal strings,
