@@ -111,7 +111,9 @@ cp .env.example .env
 docker compose up -d db
 ```
 
-Set `DATABASE_URL` to the local database connection string and run:
+Set `DATABASE_URL` to the local database connection string and run (in
+deployment, append `?sslmode=verify-full` to `DATABASE_URL` and
+`DATABASE_URL_POOLED`):
 
 ```sh
 PDS_DATA_MODE=postgres DATABASE_URL='postgresql://pds_user:YOUR_PASSWORD@localhost:5432/pds_insight' npm run db:migrate

@@ -23,11 +23,19 @@ Use Node.js 22.x and provide:
 
 | Variable | Purpose |
 |---|---|
-| `PDS_DATA_MODE` | `demo` (default) or `postgres`. |
+| `PDS_DATA_MODE` | `postgres` (default), `demo`, or development-only `local-review`. |
 | `DATABASE_URL` | PostgreSQL connection string required in `postgres` mode. |
+| `DATABASE_URL_POOLED` | Optional pooled connection string; preferred when set. |
 | `PDS_ALLOW_EXPORT` | Must remain `false` unless export is explicitly approved. |
 | `PDS_REUSE_PERMISSION_CONFIRMED` | Must remain `false` until reuse terms are verified. |
 | `POSTGRES_PASSWORD` | Local Compose database password; never use a development value in production. |
+
+Environment variables are validated by a Zod schema at server startup; startup
+fails with an error naming the invalid variable without printing its value.
+For deployment, `DATABASE_URL` and `DATABASE_URL_POOLED` must include
+`sslmode=verify-full` so the database connection verifies the server
+certificate and hostname (for example, Neon connection strings should end with
+`?sslmode=verify-full`). Local Docker development may omit it.
 
 Store production values only in the hosting provider's secret manager. Do not
 include credentials in source files, images, CI variables committed to the
