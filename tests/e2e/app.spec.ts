@@ -7,6 +7,10 @@ test("overview summarises five ingested editions and the distribution flag", asy
   const response = await page.goto("/");
   expect(response?.headers()["x-frame-options"]).toBe("DENY");
   expect(response?.headers()["x-content-type-options"]).toBe("nosniff");
+  expect(response?.headers()["strict-transport-security"]).toBe(
+    "max-age=63072000; includeSubDomains; preload",
+  );
+  expect(response?.headers()["content-security-policy"]).toContain("'nonce-");
   await expect(page.getByText("DATABASE MODE", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", {
     name: "Public distribution, clearly reported.",
@@ -78,6 +82,21 @@ test("methodology states the severity and status rules", async ({ page }) => {
   await expect(page.getByText("0.0015 thousand tons.")).toBeVisible();
   await expect(page.getByText(/cumulative\(N\) minus cumulative\(N-1\) does not equal monthly\(N\)/))
     .toBeVisible();
+});
+
+test("CSP headers load every page without console errors", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  for (const path of ["/", "/explorer", "/compare", "/data-quality", "/methodology"]) {
+    const response = await page.goto(path);
+    expect(response?.headers()["content-security-policy"]).toContain("'nonce-");
+    await page.waitForLoadState("networkidle");
+  }
+  expect(errors).toEqual([]);
 });
 
 test("APIs validate filters, return Neon data, and keep exports gated", async ({ request }) => {
