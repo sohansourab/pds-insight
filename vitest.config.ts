@@ -15,9 +15,10 @@ export default defineConfig({
       exclude: ["src/lib/**/*.test.ts"],
       reporter: ["text", "html"],
       reportsDirectory: "coverage",
-      // Measured on the current suite: 53.51% statements, 50.16% branches,
-      // 55.43% functions, 54.12% lines. Thresholds are set slightly below
-      // those numbers so regressions fail without freezing incremental gains.
+      // Measured on a clean checkout without generated data/: 54.22%
+      // statements, 52.24% branches, 55.91% functions, 54.88% lines.
+      // Thresholds are set slightly below those numbers so regressions fail
+      // without freezing incremental gains.
       thresholds: {
         statements: 52,
         branches: 49,

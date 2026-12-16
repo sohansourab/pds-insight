@@ -106,10 +106,26 @@ const datasetSchema = z.object({
 
 export type LocalReviewDataset = z.infer<typeof datasetSchema>;
 
-export async function getLocalReviewDataset(): Promise<LocalReviewDataset> {
+export function parseLocalReviewDataset(contents: string): LocalReviewDataset {
+  const dataset = datasetSchema.parse(JSON.parse(contents));
+  const expectedRowNumbers = Array.from({ length: 36 }, (_, index) => String(index + 1));
+  if (dataset.rows.some((row, index) => row.sourceRowNumber !== expectedRowNumbers[index])) {
+    throw new Error("Local-review data row numbering does not match the reviewed source table.");
+  }
+  const expectedPeriods = ["2023-24", "2024-25", "2025-26", "2026-27"];
+  if (dataset.reportedAnnualSummary.rows.some(
+    (row, index) => row.periodLabel !== expectedPeriods[index],
+  )) {
+    throw new Error("Local-review historical periods do not match the reviewed source table.");
+  }
+  return dataset;
+}
+
+export async function getLocalReviewDataset(
+  dataDir = path.join(process.cwd(), "data"),
+): Promise<LocalReviewDataset> {
   const filePath = path.join(
-    process.cwd(),
-    "data",
+    dataDir,
     "staging",
     `may-2026-source-tables-${expectedSha256.slice(0, 12)}.json`,
   );
@@ -126,16 +142,5 @@ export async function getLocalReviewDataset(): Promise<LocalReviewDataset> {
     throw error;
   }
 
-  const dataset = datasetSchema.parse(JSON.parse(contents));
-  const expectedRowNumbers = Array.from({ length: 36 }, (_, index) => String(index + 1));
-  if (dataset.rows.some((row, index) => row.sourceRowNumber !== expectedRowNumbers[index])) {
-    throw new Error("Local-review data row numbering does not match the reviewed source table.");
-  }
-  const expectedPeriods = ["2023-24", "2024-25", "2025-26", "2026-27"];
-  if (dataset.reportedAnnualSummary.rows.some(
-    (row, index) => row.periodLabel !== expectedPeriods[index],
-  )) {
-    throw new Error("Local-review historical periods do not match the reviewed source table.");
-  }
-  return dataset;
+  return parseLocalReviewDataset(contents);
 }
