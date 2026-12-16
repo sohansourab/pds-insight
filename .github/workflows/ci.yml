@@ -9,8 +9,17 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "22"
+  PYTHON_VERSION: "3.12"
+
 jobs:
   quality:
+    name: Quality
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -19,19 +28,21 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: ${{ env.NODE_VERSION }}
           cache: npm
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      # The Python extractor pins Poppler output; Git for Windows' Xpdf is
+      # rejected by the resolver when it shadows Poppler.
+      - name: Install Poppler
+        run: sudo apt-get update && sudo apt-get install --yes poppler-utils
 
       - name: Install Node dependencies
         run: npm ci
-
-      - name: Check dependency advisories
-        run: npm audit --audit-level=high
 
       - name: Lint
         run: npm run lint
@@ -45,11 +56,181 @@ jobs:
       - name: Python tests
         run: npm run test:python
 
+  integration:
+    name: Integration
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: pds
+          POSTGRES_PASSWORD: pds
+          POSTGRES_DB: pds_insight
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pds -d pds_insight"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # sslmode=disable is only for this ephemeral service container. Real
+      # deployments must use sslmode=verify-full.
+      DATABASE_URL: postgresql://pds:pds@localhost:5432/pds_insight?sslmode=disable
+      PDS_DATA_MODE: postgres
+      PDS_ALLOW_EXPORT: "false"
+      PDS_REUSE_PERMISSION_CONFIRMED: "false"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install Poppler
+        run: sudo apt-get update && sudo apt-get install --yes poppler-utils
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Compute pinned PDF cache key
+        id: pins
+        run: |
+          echo "key=$(node -e 'const config=require("./config/editions.json");process.stdout.write(config.editions.map((edition)=>edition.sha256).join("-"))')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache verified DFPD bulletins
+        uses: actions/cache@v4
+        with:
+          path: data/raw
+          key: dfpd-bulletins-${{ runner.os }}-${{ steps.pins.outputs.key }}
+
+      - name: Migrate database
+        run: npm run db:migrate
+
+      # Downloads the pinned DFPD PDFs, verifies each SHA-256 and byte count,
+      # then extracts all five editions. A cached PDF is re-verified before use.
+      # Network errors retry up to three times; hash mismatches fail immediately.
+      - name: Ingest pinned bulletins
+        run: python3 scripts/ingest_bulletin.py --all-configured
+
+      - name: Extract bulletin tables
+        run: python3 scripts/extract_may_2026_state_table.py --data-dir data
+
+      - name: Import first run
+        run: npm run data:import
+
+      - name: Assert imported counts
+        run: node scripts/ci/assert-import.mjs | tee "$RUNNER_TEMP/import-before.json"
+
+      - name: Import second run
+        run: npm run data:import
+
+      - name: Assert second import changed nothing
+        run: |
+          node scripts/ci/assert-import.mjs | tee "$RUNNER_TEMP/import-after.json"
+          diff --unified "$RUNNER_TEMP/import-before.json" "$RUNNER_TEMP/import-after.json"
+
+  e2e:
+    name: End-to-end
+    runs-on: ubuntu-latest
+    needs: integration
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: pds
+          POSTGRES_PASSWORD: pds
+          POSTGRES_DB: pds_insight
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pds -d pds_insight"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # sslmode=disable is limited to this disposable CI service container.
+      DATABASE_URL: postgresql://pds:pds@localhost:5432/pds_insight?sslmode=disable
+      PDS_DATA_MODE: postgres
+      PDS_ALLOW_EXPORT: "false"
+      PDS_REUSE_PERMISSION_CONFIRMED: "false"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install Poppler
+        run: sudo apt-get update && sudo apt-get install --yes poppler-utils
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Compute pinned PDF cache key
+        id: pins
+        run: |
+          echo "key=$(node -e 'const config=require("./config/editions.json");process.stdout.write(config.editions.map((edition)=>edition.sha256).join("-"))')" >> "$GITHUB_OUTPUT"
+
+      - name: Restore verified DFPD bulletins
+        uses: actions/cache/restore@v4
+        with:
+          path: data/raw
+          key: dfpd-bulletins-${{ runner.os }}-${{ steps.pins.outputs.key }}
+
+      - name: Prepare PostgreSQL data
+        run: |
+          npm run db:migrate
+          python3 scripts/ingest_bulletin.py --all-configured
+          python3 scripts/extract_may_2026_state_table.py --data-dir data
+          npm run data:import
+          node scripts/ci/assert-import.mjs
+
       - name: Build production application
         run: npm run build
 
-      - name: Install Playwright browser
+      - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
-      - name: End-to-end tests
+      - name: Run Playwright
         run: npm run e2e
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
+
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Audit high and critical advisories
+        run: npm audit --audit-level=high
