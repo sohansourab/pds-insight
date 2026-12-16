@@ -117,11 +117,13 @@ PDS_DATA_MODE=postgres DATABASE_URL='postgresql://pds_user:YOUR_PASSWORD@localho
 PDS_DATA_MODE=postgres DATABASE_URL='postgresql://pds_user:YOUR_PASSWORD@localhost:5432/pds_insight' npm run dev
 ```
 
-The migration creates the schema only. There is not yet a verified import or
-seed workflow, so a newly initialized database contains no observations. The
-application does not load the demo excerpt into PostgreSQL automatically.
-Database reads expose only validated and provisional observations; the
-database-mode UI avoids presenting mixed reporting periods as one comparison.
+The migration creates the schema. Five DFPD bulletin editions (May–September
+2026) are imported by `npm run data:import` with edition hashes pinned in
+`config/editions.json`; the import is idempotent and stores 3,960 observations.
+October 2026 remains quarantined and is excluded from reads. Database reads
+expose only validated and provisional observations; the database-mode UI keeps
+editions, windows, and measures separate and never presents a distribution
+series.
 
 Exports require `PDS_ALLOW_EXPORT=true`,
 `PDS_REUSE_PERMISSION_CONFIRMED=true`, and PostgreSQL mode. Keep both flags

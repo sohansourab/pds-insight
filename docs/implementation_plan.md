@@ -54,16 +54,21 @@
    printed labels and field widths. Independent numeric rekeying, reviewed
    record import, and live database migration validation remain unimplemented
    or blocked.
-4. **API and analytics — partial.** Read-only summary, period, quality,
-   readiness, and filtered observation endpoints exist. Metric safeguards and
-   CSV formula-injection handling are tested. No source metrics are calculated
-   because the period is disputed; exports remain gated. A local-only chart
-   displays source-reported annual totals without claiming comparability.
-5. **Application views — partial.** Overview, searchable/sortable State/UT
-   explorer, local-only source-history charts, data-quality/provenance, and
-   methodology views exist. Comparable trends remain blocked; database-mode
-   exploration is deferred rather than mixing periods. No map is shown because
-   a verified geographic mapping source is not established.
+4. **API and analytics — complete for the five read-only database
+   endpoints.** `/api/v1/health`, `/api/v1/summary`, `/api/v1/periods`,
+   `/api/v1/quality`, and `/api/v1/observations` return live Neon data behind
+   Zod response schemas. Observations support `edition`, `window`, `state`,
+   `measure`, `category`, `show`, and `limit`/`offset` with a `total`, and
+   invalid filters return a typed 400. `/quality` carries the measure-level
+   distribution flag, material within-edition issues, and cross-edition
+   issues. Verified on 2026-12-16 against 5 editions and 3,960 observations.
+   Metric safeguards and CSV formula-injection handling are tested. Exports
+   remain gated.
+5. **Application views — in progress.** Overview, searchable/sortable
+   explorer, edition comparison, data-quality/provenance, and methodology
+   views exist. Comparable trends remain blocked; a distribution series is
+   never presented. No map is shown because a verified geographic mapping
+   source is not established.
 6. **Verification and handoff — complete for available tools.** Lint,
    TypeScript, unit tests, Python tests, production dependency audit,
    production build, lockfile dry run, and Playwright E2E have passed. Database
@@ -72,6 +77,13 @@
 
 ## Current validation results
 
+- Read-only API smoke checks on 2026-12-16 returned: health
+  `editions=5, observations=3960`; summary `validated=3958, provisional=2`;
+  periods `5` editions with month/cumulative windows on printed pages 15/16;
+  quality `distribution active, 117 matches / 325 mismatches / 2 not
+  comparable`; observations pagination `total=3960` and filtered pages with
+  `total` preserved. Invalid `limit`/`window` values returned HTTP 400 with
+  code `INVALID_FILTERS`.
 - Previous baseline runs passed lint, TypeScript, unit, build, and E2E checks;
   they predate the current local-history chart changes and do not validate them.
 - `python3 -m unittest discover -s tests_python -v` — 12 tests passed,
