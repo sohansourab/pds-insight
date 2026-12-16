@@ -112,4 +112,20 @@ describe("API error responses by data mode", () => {
       code: "MODE_FORBIDDEN",
     });
   });
+
+  it("returns 403 when export is allowed but reuse permission is not confirmed", async () => {
+    vi.stubEnv("PDS_ALLOW_EXPORT", "true");
+    vi.stubEnv("PDS_DATA_MODE", "postgres");
+
+    for (const confirmation of ["", "false"]) {
+      resetRateLimitState();
+      vi.stubEnv("PDS_REUSE_PERMISSION_CONFIRMED", confirmation);
+      const response = await exportGET(request("/api/v1/export"));
+      expect(response.status).toBe(403);
+      await expect(response.json()).resolves.toEqual({
+        error: "Exports are disabled until reuse permission is confirmed.",
+        code: "EXPORT_DISABLED",
+      });
+    }
+  });
 });
