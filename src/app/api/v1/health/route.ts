@@ -4,8 +4,11 @@ import { healthApiSchema } from "@/lib/api-schemas";
 import { DataModeError, isDataSourceNotReadyError } from "@/lib/data-errors";
 import { checkReadiness } from "@/lib/repository";
 import { getPostgresApiSummary } from "@/lib/postgres-api";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
-export async function GET() {
+export async function GET(request: Request) {
+  const limited = enforceRateLimit(request);
+  if (limited) return limited;
   try {
     await checkReadiness();
     const summary = await getPostgresApiSummary();

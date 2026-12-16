@@ -2,8 +2,11 @@ import { apiErrorFromUnknown, apiErrorResponse } from "@/lib/api-errors";
 import { getDataMode } from "@/lib/data-mode";
 import { getValidatedObservationsForExport } from "@/lib/repository";
 import { toCsv } from "@/lib/csv";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
-export async function GET() {
+export async function GET(request: Request) {
+  const limited = enforceRateLimit(request);
+  if (limited) return limited;
   if (
     process.env.PDS_ALLOW_EXPORT !== "true"
     || process.env.PDS_REUSE_PERMISSION_CONFIRMED !== "true"

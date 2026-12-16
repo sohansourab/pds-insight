@@ -3,8 +3,11 @@ import { apiErrorFromUnknown, apiErrorResponse } from "@/lib/api-errors";
 import { observationPageSchema } from "@/lib/api-schemas";
 import { observationFilterSchema } from "@/lib/types";
 import { getPostgresObservationPage } from "@/lib/postgres-api";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
 export async function GET(request: Request) {
+  const limited = enforceRateLimit(request);
+  if (limited) return limited;
   const search = new URL(request.url).searchParams;
   const parsed = observationFilterSchema.safeParse({
     edition: search.get("edition") ?? undefined,

@@ -58,6 +58,11 @@ PostgreSQL major version and test backup/restore before production use.
 the expected observations table. It does not certify data completeness,
 security, or service availability.
 
+All `/api/v1` routes apply an in-memory sliding-window limit of 60 requests per
+minute per client IP (`x-forwarded-for`, falling back to a shared bucket). On
+serverless platforms the counter is per instance and resets on cold start, so
+enforce a distributed provider-level rate limit in addition to this guard.
+
 ## CI
 
 The GitHub Actions workflow runs dependency audit, lint, type checking, unit

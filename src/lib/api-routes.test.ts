@@ -5,14 +5,18 @@ import { GET as observationsGET } from "@/app/api/v1/observations/route";
 import { GET as periodsGET } from "@/app/api/v1/periods/route";
 import { GET as qualityGET } from "@/app/api/v1/quality/route";
 import { GET as summaryGET } from "@/app/api/v1/summary/route";
+import { resetRateLimitState } from "@/lib/rate-limit";
 
 afterEach(() => {
+  resetRateLimitState();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
-function request(path: string) {
-  return new Request(`http://localhost${path}`);
+function request(path: string, ip = "192.0.2.1") {
+  return new Request(`http://localhost${path}`, {
+    headers: { "x-forwarded-for": ip },
+  });
 }
 
 describe("API error responses by data mode", () => {
@@ -27,15 +31,15 @@ describe("API error responses by data mode", () => {
 
     for (const response of [
       await observationsGET(request("/api/v1/observations")),
-      await summaryGET(),
-      await periodsGET(),
-      await qualityGET(),
+      await summaryGET(request("/api/v1/summary")),
+      await periodsGET(request("/api/v1/periods")),
+      await qualityGET(request("/api/v1/quality")),
     ]) {
       expect(response.status).toBe(403);
       await expect(response.json()).resolves.toEqual(expected);
     }
 
-    const health = await healthGET();
+    const health = await healthGET(request("/api/v1/health"));
     expect(health.status).toBe(403);
     await expect(health.json()).resolves.toEqual({
       status: "not-ready",
@@ -76,9 +80,9 @@ describe("API error responses by data mode", () => {
 
     for (const response of [
       await observationsGET(request("/api/v1/observations")),
-      await summaryGET(),
-      await periodsGET(),
-      await qualityGET(),
+      await summaryGET(request("/api/v1/summary")),
+      await periodsGET(request("/api/v1/periods")),
+      await qualityGET(request("/api/v1/quality")),
     ]) {
       expect(response.status).toBe(503);
       await expect(response.json()).resolves.toEqual({
@@ -87,7 +91,7 @@ describe("API error responses by data mode", () => {
       });
     }
 
-    const health = await healthGET();
+    const health = await healthGET(request("/api/v1/health"));
     expect(health.status).toBe(503);
     await expect(health.json()).resolves.toEqual({
       status: "not-ready",
@@ -101,7 +105,7 @@ describe("API error responses by data mode", () => {
     vi.stubEnv("PDS_REUSE_PERMISSION_CONFIRMED", "true");
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("PDS_DATA_MODE", "local-review");
-    const response = await exportGET();
+    const response = await exportGET(request("/api/v1/export"));
     expect(response.status).toBe(403);
     await expect(response.json()).resolves.toEqual({
       error: "PDS_DATA_MODE=local-review is unavailable in production.",

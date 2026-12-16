@@ -11,6 +11,7 @@ export type ApiErrorCode =
   | "EXPORT_DISABLED"
   | "EXPORT_NOT_ALLOWED"
   | "EXPORT_TOO_LARGE"
+  | "RATE_LIMITED"
   | "INTERNAL_ERROR";
 
 export interface ApiErrorBody {
@@ -24,11 +25,12 @@ export function apiErrorResponse(
   code: ApiErrorCode,
   message: string,
   issues?: unknown,
+  headers?: HeadersInit,
 ) {
   const body: ApiErrorBody = issues === undefined
     ? { error: message, code }
     : { error: message, code, issues };
-  return NextResponse.json<ApiErrorBody>(body, { status });
+  return NextResponse.json<ApiErrorBody>(body, { status, headers });
 }
 
 export function apiErrorFromUnknown(
