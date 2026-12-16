@@ -69,7 +69,7 @@ CI does not deploy or access production secrets.
 Before any public release:
 
 - [ ] Obtain authoritative resolution of reporting periods, “Distribution”
-  semantics, revision conventions, and reuse terms; preserve the evidence in
+  semantics, publication-update conventions, and reuse terms; preserve the evidence in
   the source specification.
 - [ ] Verify and review a complete source edition or authorized machine-readable
   dataset; retain original files, checksums, and version history.

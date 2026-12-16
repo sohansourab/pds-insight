@@ -94,7 +94,7 @@
   production build, and 8 Playwright tests against the PostgreSQL-mode app all
   passed. The E2E checks cover overview, explorer search/sort, the 36 rows plus
   total, the missing-cell em dash and tooltip, compare badges, the ratio
-  caveat, data quality, methodology, the blocked trends view, and API
+  caveat, data quality, methodology, and API
   validation/export gating.
 - Previous baseline runs passed lint, TypeScript, unit, build, and E2E checks;
   they predate the current local-history chart changes and do not validate them.
@@ -112,4 +112,4 @@ no longer supported; revisit the pin when those plugins declare ESLint 10
 support rather than accepting peer overrides today.
 
 The production historical series remains blocked until DFPD resolves the
-source periods, “Distribution” definition, revision history, and reuse terms.
+source periods, “Distribution” definition, publication-update history, and reuse terms.

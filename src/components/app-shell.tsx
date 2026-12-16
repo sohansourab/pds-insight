@@ -7,7 +7,6 @@ function navigationFor(mode: DataMode | null) {
     { href: "/", label: "Overview" },
     { href: "/explorer", label: "Explorer" },
     ...(mode === "postgres" ? [{ href: "/compare", label: "Compare editions" }] : []),
-    ...(mode !== "postgres" ? [{ href: "/trends", label: "Trends" }] : []),
     { href: "/data-quality", label: "Data quality" },
     { href: "/methodology", label: "Methodology" },
   ];

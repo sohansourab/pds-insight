@@ -44,7 +44,7 @@ available.
   date, and the original document/version when obtainable. Exact publication
   date is not stated on the page.
 - **Data-quality concerns for the August 2026 edition:** Its PDF contents,
-  table headers, units, definitions, revision history and exact publication
+  table headers, units, definitions, publication-update history and exact publication
   date remain unverified. Do not infer values from table titles.
 - **DFPD-hosted edition independently retrieved:** The Department's official
   domain also serves a May 2026 bulletin at
@@ -119,7 +119,7 @@ available.
   - November 2024 entry 2:
     <https://dfpd.gov.in/WriteReadData/FoodBulletinUploadDocuments/8e0ba45f-affc-4309-8a2d-f6c8d01156b7_Foodgrain%20Bulletin%20fot%20November,%202024.pdf>
   The duplicate November listings have different file identifiers; the archive
-  does not explain whether they represent revisions. DFPD's legacy
+  does not explain whether they represent later updates. DFPD's legacy
   <https://dfpd.gov.in/home/FoodGrainArchive?language=1> lists February 2024
   and older editions, but its download cells were blank during this check.
   Neither archive provided a retrievable earlier edition for table comparison.
@@ -293,16 +293,16 @@ available.
 For each retained publication or extract, record its exact source URL, source
 title/system, edition or reporting period, source publication/refresh date if
 shown, retrieval timestamp, retrieval method, original file or page snapshot,
-and any stated revision/provisional status. Preserve source values and units;
+and any stated update/provisional status. Preserve source values and units;
 record any later parsing or normalization separately. Do not silently replace
-an earlier publication with a revised one.
+an earlier publication with a later update.
 
 ## Questions requiring manual verification
 
 1. Can DFPD resolve the May 2026 bulletin's conflicting year labels and
    confirm the exact period, definition and interpretation of its “Distribution”
    columns and “RATES” heading? Can the August 2026 PDF linked by NFSA be
-   restored, and what are its table headers, units, release date and revisions?
+   restored, and what are its table headers, units, release date and later updates?
 2. Can DFPD restore the February and November 2024 archive links, explain the
    duplicate November listings, and provide an authoritative, versioned set of
    earlier and later monthly bulletins? The checked links do not establish a
@@ -322,7 +322,7 @@ an earlier publication with a revised one.
 7. What reuse licence or written permission applies to each source, including
    bulletin tables and IMPDS dashboard values?
 8. How are State/UT boundary/name changes, grain/commodity categories,
-   scheme changes and revised reporting periods represented across sources?
+   scheme changes and changed reporting periods represented across sources?
 
 No sample records, API endpoints, access permissions or numeric findings are
 asserted in this specification.
@@ -382,21 +382,21 @@ guidance on access to the relevant official publications:
    editions retained and list any missing months. If an authorized
    machine-readable equivalent is available, please identify its official
    source, format, fields, geographic coverage, reporting periods, units,
-   access method and update/revision history.
+   access method and update history.
 2. In the May 2026 bulletin, please confirm the definitive fiscal-year and
    reporting-period labels for the comparative table (printed page 14 / PDF
    page 17), the State/UT NFSA tables (printed pages 15–16 / PDF pages
    18–19), and the Welfare Institutions/Hostel Schemes table (printed page
    21 / PDF page 24). The contents and table pages contain conflicting or
    bilingual year labels. Please state the intended period for each table
-   and whether any edition has been corrected or superseded.
+   and whether any edition has been updated or superseded.
 3. Please define operationally what the State/UT NFSA tables' “Distribution”
    columns measure, including the point in the supply chain, population or
    scheme coverage, reporting period, unit, source system and whether the
    measure is distinct from allocation and offtake.
-4. Please identify the publication and revision history, including release
+4. Please identify the publication and version history, including release
    dates, version identifiers, provisional/final conventions, and any
-   corrections or replacement files relevant to these tables.
+   updated or replacement files relevant to these tables.
 5. Please state the applicable reuse terms for analysis, bulk extraction,
    attribution and redistribution of the bulletins or any supplied
    machine-readable resource, and whether written permission is required.

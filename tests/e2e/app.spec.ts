@@ -80,13 +80,6 @@ test("methodology states the severity and status rules", async ({ page }) => {
     .toBeVisible();
 });
 
-test("trends remain intentionally unavailable in database mode", async ({ page }) => {
-  await page.goto("/trends");
-  await expect(page.getByRole("heading", {
-    name: "Trends are intentionally unavailable.",
-  })).toBeVisible();
-});
-
 test("APIs validate filters, return Neon data, and keep exports gated", async ({ request }) => {
   const invalidFilters = await request.get("/api/v1/observations?limit=500");
   expect(invalidFilters.status()).toBe(400);

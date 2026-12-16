@@ -87,9 +87,8 @@ The output is written to ignored `data/staging/`; the extractor refuses to
 overwrite a different existing result. This is a local review artifact, not a
 validated dataset: values have not been independently rekeyed, period labels
 conflict, the Distribution definition and reuse terms are unresolved, and
-manual review remains required. The Trends page in local-review mode charts
-the bulletin's printed totals and rice/wheat totals as reported; the chart does
-not calculate growth rates or establish that the years are comparable.
+manual review remains required. The staging extract preserves printed totals
+only for review and does not establish that the printed periods are comparable.
 
 To display the staged rows in the local development UI, bind it to loopback:
 
