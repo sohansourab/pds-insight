@@ -58,8 +58,9 @@
    endpoints.** `/api/v1/health`, `/api/v1/summary`, `/api/v1/periods`,
    `/api/v1/quality`, and `/api/v1/observations` return live Neon data behind
    Zod response schemas. Observations support `edition`, `window`, `state`,
-   `measure`, `category`, `show`, and `limit`/`offset` with a `total`, and
-   invalid filters return a typed 400. `/quality` carries the measure-level
+   `measure`, `category`, `scheme`, `sort` (`state`, `edition`, `measure`,
+   `category`, `quantity`), `order` (`asc`, `desc`), and `limit`/`offset` with
+   a `total`, and invalid filters return a typed 400. `/quality` carries the measure-level
    distribution flag, material within-edition issues, and cross-edition
    issues. Verified on 2026-12-16 against 5 editions and 3,960 observations.
    Metric safeguards and CSV formula-injection handling are tested. Exports

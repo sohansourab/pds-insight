@@ -49,6 +49,14 @@ describe("observation filters", () => {
     expect(observationFilterSchema.safeParse({ limit: 101 }).success).toBe(false);
   });
 
+  it("accepts whitelisted sort fields and rejects unknown ones", () => {
+    expect(observationFilterSchema.parse({}).order).toBe("asc");
+    expect(observationFilterSchema.parse({ sort: "state", order: "desc" }))
+      .toMatchObject({ sort: "state", order: "desc" });
+    expect(observationFilterSchema.safeParse({ sort: "id; DROP TABLE observations" }).success)
+      .toBe(false);
+  });
+
   it("handles missing and zero denominators without manufacturing a ratio", () => {
     const common = {
       allocationUnit: "MT",

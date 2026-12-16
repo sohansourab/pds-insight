@@ -309,6 +309,25 @@ describe("API route behavior with mocked data access", () => {
       code: "INVALID_FILTERS",
       error: "Invalid observation filters.",
     });
+
+    const invalidSort = await observationsGET(
+      request("/api/v1/observations?sort=not-a-field"),
+    );
+    expect(invalidSort.status).toBe(400);
+    await expect(invalidSort.json()).resolves.toMatchObject({ code: "INVALID_FILTERS" });
+  });
+
+  it("observations forwards validated sort and order parameters", async () => {
+    const response = await observationsGET(
+      request("/api/v1/observations?sort=quantity&order=desc"),
+    );
+    expect(response.status).toBe(200);
+    expect(getPostgresObservationPage).toHaveBeenCalledWith(expect.objectContaining({
+      sort: "quantity",
+      order: "desc",
+      limit: 50,
+      offset: 0,
+    }));
   });
 
   it.each(routeCases.map((route) => [route.name, route] as const))(

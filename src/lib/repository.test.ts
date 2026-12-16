@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DataSourceNotReadyError } from "@/lib/data-errors";
 import {
   buildObservationFilterClauses,
+  buildObservationOrderBy,
   escapeLikePattern,
   resolveRuntimeDatabaseUrl,
 } from "@/lib/repository";
@@ -28,6 +29,23 @@ describe("state ILIKE filter escaping", () => {
     });
     expect(values).toEqual(["%Goa%"]);
     expect(clauses).toContain("g.original_label ILIKE $1 ESCAPE '\\'");
+  });
+});
+
+describe("observation sort ordering", () => {
+  it("preserves the default order when sort is omitted", () => {
+    expect(buildObservationOrderBy({})).toBe(
+      "ORDER BY sv.id, o.window_type, g.original_label, o.measure, o.beneficiary_category, o.id",
+    );
+  });
+
+  it("maps whitelisted sort fields and directions to SQL", () => {
+    expect(buildObservationOrderBy({ sort: "state", order: "desc" })).toBe(
+      "ORDER BY g.original_label DESC NULLS LAST, sv.id, o.window_type, g.original_label, o.measure, o.beneficiary_category, o.id",
+    );
+    expect(buildObservationOrderBy({ sort: "quantity", order: "asc" })).toBe(
+      "ORDER BY o.original_value ASC NULLS LAST, sv.id, o.window_type, g.original_label, o.measure, o.beneficiary_category, o.id",
+    );
   });
 });
 

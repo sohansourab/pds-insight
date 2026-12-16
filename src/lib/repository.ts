@@ -7,6 +7,7 @@ import {
   observationSchema,
   type Observation,
   type ObservationFilter,
+  type ObservationSortField,
 } from "@/lib/types";
 
 interface DatabaseObservationRow extends QueryResultRow {
@@ -180,8 +181,23 @@ export function buildObservationFilterClauses(filters: Partial<ObservationFilter
   return { clauses, values };
 }
 
+const OBSERVATION_SORT_COLUMNS: Record<ObservationSortField, string> = {
+  state: "g.original_label",
+  edition: "sv.id",
+  measure: "o.measure",
+  category: "o.beneficiary_category",
+  quantity: "o.original_value",
+};
+
+export function buildObservationOrderBy(filters: Partial<ObservationFilter>): string {
+  const tieBreakers = "sv.id, o.window_type, g.original_label, o.measure, o.beneficiary_category, o.id";
+  if (!filters.sort) return `ORDER BY ${tieBreakers}`;
+  const direction = filters.order === "desc" ? "DESC" : "ASC";
+  return `ORDER BY ${OBSERVATION_SORT_COLUMNS[filters.sort]} ${direction} NULLS LAST, ${tieBreakers}`;
+}
+
 export async function getObservations(
-  filters: ObservationFilter = { limit: 50, offset: 0 },
+  filters: ObservationFilter = { limit: 50, offset: 0, order: "asc" },
 ): Promise<Observation[]> {
   const mode = getDataMode();
   if (mode === "local-review") {

@@ -42,6 +42,15 @@ export const observationSchema = z.object({
   }
 });
 
+export const observationSortFieldSchema = z.enum([
+  "state",
+  "edition",
+  "measure",
+  "category",
+  "quantity",
+]);
+export const observationSortOrderSchema = z.enum(["asc", "desc"]);
+
 export const observationFilterSchema = z.object({
   state: z.string().trim().max(80).optional(),
   measure: measureSchema.optional(),
@@ -49,6 +58,8 @@ export const observationFilterSchema = z.object({
   windowType: windowTypeSchema.optional(),
   edition: z.string().trim().min(1).max(120).optional(),
   scheme: z.string().trim().min(1).max(80).optional(),
+  sort: observationSortFieldSchema.optional(),
+  order: observationSortOrderSchema.default("asc"),
   limit: z.coerce.number().int().min(1).max(100).default(50),
   offset: z.coerce.number().int().min(0).max(100_000).default(0),
 });
@@ -58,6 +69,8 @@ export type Category = z.infer<typeof categorySchema>;
 export type WindowType = z.infer<typeof windowTypeSchema>;
 export type Observation = z.infer<typeof observationSchema>;
 export type ObservationFilter = z.infer<typeof observationFilterSchema>;
+export type ObservationSortField = z.infer<typeof observationSortFieldSchema>;
+export type ObservationSortOrder = z.infer<typeof observationSortOrderSchema>;
 
 export interface SourceTableRow {
   stateLabel: string;

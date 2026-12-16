@@ -16,6 +16,8 @@ export async function GET(request: Request) {
     measure: search.get("measure") ?? undefined,
     category: search.get("category") ?? undefined,
     scheme: search.get("scheme") ?? undefined,
+    sort: search.get("sort") ?? undefined,
+    order: search.get("order") ?? undefined,
     limit: search.get("limit") ?? undefined,
     offset: search.get("offset") ?? undefined,
   });

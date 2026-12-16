@@ -135,6 +135,16 @@ test("APIs validate filters, return Neon data, and keep exports gated", async ({
       && item.beneficiaryCategory === "TIDE_OVER",
   )).toBe(true);
 
+  const sortedObservations = await request.get(
+    "/api/v1/observations?sort=quantity&order=desc&limit=5",
+  );
+  expect(sortedObservations.ok()).toBeTruthy();
+  const sortedBody = await sortedObservations.json();
+  const quantities = sortedBody.observations.map(
+    (item: { originalQuantity: string }) => Number(item.originalQuantity),
+  );
+  expect(quantities).toEqual([...quantities].sort((left, right) => right - left));
+
   const qualityResponse = await request.get("/api/v1/quality");
   expect(qualityResponse.ok()).toBeTruthy();
   const quality = await qualityResponse.json();

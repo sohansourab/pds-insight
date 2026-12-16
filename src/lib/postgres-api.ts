@@ -4,6 +4,7 @@ import { DataModeError, DataSourceNotReadyError } from "@/lib/data-errors";
 import { getDataMode } from "@/lib/data-mode";
 import {
   buildObservationFilterClauses,
+  buildObservationOrderBy,
   getPostgresPool,
   OBSERVATION_SELECT,
 } from "@/lib/repository";
@@ -488,7 +489,7 @@ export async function getPostgresObservationPage(filters: ObservationFilter) {
     pool.query<ObservationDbRow>(
       `${OBSERVATION_SELECT}
        WHERE ${where}
-       ORDER BY sv.id, o.window_type, g.original_label, o.measure, o.beneficiary_category
+       ${buildObservationOrderBy(filters)}
        LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
       [...values, filters.limit, filters.offset],
     ),
