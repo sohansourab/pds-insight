@@ -1,3 +1,5 @@
+[![CI](https://github.com/sohansourab/pds-insight/actions/workflows/ci.yml/badge.svg)](https://github.com/sohansourab/pds-insight/actions/workflows/ci.yml)
+
 # PDS Insight
 
 As-published DFPD Foodgrains Bulletin allocation, offtake, and distribution
