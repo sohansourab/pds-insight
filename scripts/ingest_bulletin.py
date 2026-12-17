@@ -289,7 +289,11 @@ def retrieve_bulletin(
 def main(argv: list[str] | None = None) -> int:
     load_repo_env()
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--url", default=os.environ.get("PDS_BULLETIN_URL"))
+    parser.add_argument(
+        "--url",
+        default=None,
+        help="Source URL for single-edition ingest (defaults to PDS_BULLETIN_URL)",
+    )
     parser.add_argument(
         "--edition", default=os.environ.get("PDS_BULLETIN_EDITION", "May 2026")
     )
@@ -302,6 +306,8 @@ def main(argv: list[str] | None = None) -> int:
         help="retrieve all editions from config/editions.json with pinned hash checks",
     )
     args = parser.parse_args(argv)
+    if not args.all_configured and args.url is None:
+        args.url = os.environ.get("PDS_BULLETIN_URL")
     config_path = Path(__file__).resolve().parents[1] / "config" / "editions.json"
 
     try:
