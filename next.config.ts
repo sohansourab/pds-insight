@@ -4,6 +4,9 @@ const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
   reactStrictMode: true,
+  // Local Playwright runs the dev server on 127.0.0.1; Next.js treats that as a
+  // cross-origin dev request unless listed here. Development only.
+  allowedDevOrigins: ["127.0.0.1"],
   async headers() {
     return [
       {
