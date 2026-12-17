@@ -1,6 +1,24 @@
 # PDS Insight — data source specification
 
-**Review status:** Phase 0; source discovery only. Page contents were fetched on
+## Current status (2026-12-16)
+
+- Five DFPD Foodgrains Bulletin editions (May–September 2026) are pinned in
+  `config/editions.json`, ingested with SHA-256 and byte-count verification,
+  extracted, and imported into PostgreSQL: 3,960 observations for 36
+  State/UT geographies, with 2 blank cells and 2 provisional observations.
+- October 2026 is treated as a Draft and is not imported. No October
+  observations exist in the database.
+- No merged cross-edition series is presented. Editions, monthly and cumulative
+  windows, and measures remain separate.
+- The State/UT “Distribution” measure still does not reconcile across editions:
+  117 matches, 325 mismatches, and 2 not-comparable comparisons out of 444.
+  No distribution series or chart is shown.
+- Reuse permission from DFPD has not been confirmed; export is disabled.
+- The Phase 0 history below is retained. Its statements describe the source
+  review as of 2026-12-10 and are superseded by this status section where they
+  say that only one edition was inspected or that ingestion must not be built.
+
+**Phase 0 review status:** source discovery only, with page contents fetched on
 **2026-12-10**. These observations describe what the official pages exposed at
 that time; they do not establish that every underlying system or record is
 available.

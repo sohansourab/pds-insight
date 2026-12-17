@@ -1,155 +1,622 @@
 # PDS Insight
 
-Evidence-first analysis of foodgrain allocation, offtake, and distribution
-reported for India's Public Distribution System.
+As-published DFPD Foodgrains Bulletin allocation, offtake, and distribution
+tables for India's Public Distribution System, kept edition by edition.
 
-## Current evidence status
+## What it is — and what it is not
 
-The default mode reads the five imported DFPD Foodgrains Bulletin editions
-(May–September 2026) from PostgreSQL and displays their State/UT rows as
-published. Report labels conflict across editions, the State/UT
-“Distribution” measure is operationally undefined and does not reconcile
-across editions, and reuse permission is unresolved. Accordingly, the app
-never presents a distribution series or a merged cross-edition time series,
-and CSV exports stay disabled. Set `PDS_DATA_MODE=demo` for the three-row
-review excerpt or `PDS_DATA_MODE=local-review` for the development-only
-staging extract.
+PDS Insight reads five DFPD Foodgrains Bulletin editions (May–September 2026)
+from PostgreSQL and displays their State/UT allocation, offtake, and
+distribution tables in thousand tons. Every value keeps its source edition,
+monthly or cumulative window, page reference, and validation status. Editions,
+windows, and measures stay separate.
 
-The current data-source and metric evidence is documented in
-[`docs/data_source_spec.md`](./docs/data_source_spec.md) and
-[`docs/metrics_spec.md`](./docs/metrics_spec.md).
+It is **not** a measure of leakage, fraud, beneficiary receipt, or efficiency.
+It shows no trends and no rankings, and it does not merge editions into a
+single time series.
 
-## Local development
+## Screenshots
 
-Requirements: Node.js 22.x and npm. Python 3.12 and Poppler's `pdftotext` and
-`pdfinfo` commands are needed for bulletin staging/extraction and the Python
-tests. Git for Windows ships Xpdf under the same command names; set
-`POPPLER_BIN` to the Poppler `bin` directory when Poppler is not first on
-`PATH`. The scripts reject non-Poppler tools.
+> Add images here after the final UI review. No image files are referenced yet.
 
-```sh
+- **Overview** — edition counts, distribution reconciliation warning, and the
+  latest import status.
+- **Explorer** — 36 State/UT rows plus the printed Total, filters, search, and
+  sortable columns.
+- **Compare editions** — monthly allocation and offtake side by side, with the
+  cross-edition badge and the distribution notice.
+- **Data quality** — issue counts by edition, distribution flag, and missing
+  cells.
+- **Methodology** — definitions, severity classes, and the rules for showing
+  unresolved source values.
+
+## Features
+
+- **Overview** — shows 5 editions, 3,960 observations, 36 geographies, and the
+  active distribution warning. No distribution series is charted.
+- **Explorer** — filters by edition, window, measure, category, and scheme;
+  searches State/UT labels; sorts by state, edition, measure, category, or
+  quantity with the keyboard. The printed Total row is labelled separately.
+- **Compare editions** — shows only monthly allocation and offtake as published
+  per edition. It includes the offtake-to-allocation ratio with its caveat, a
+  cross-edition badge, and a notice that Distribution is not shown because it
+  does not reconcile across editions. No distribution chart is rendered.
+- **Data quality** — exposes the measure-level distribution flag, material
+  within-edition cases, cross-edition checks, and missing cells. A blank source
+  cell is shown as an em dash with the tooltip “not reported in source”.
+- **Methodology** — states the measure definitions, integer-thousandths
+  thresholds, validation statuses, and the wording rules used by the UI.
+- **Read-only API** — six `GET /api/v1` endpoints: health, summary, periods,
+  quality, observations, and export. Export is disabled by default.
+
+## Data
+
+### Source and editions
+
+The source is the Department of Food and Public Distribution (DFPD)
+**Foodgrains Bulletin**. Five editions are pinned in
+[`config/editions.json`](./config/editions.json) and imported:
+
+| Edition | Monthly table | Cumulative table |
+|---|---|---|
+| May 2026 | printed p. 15 / PDF p. 18 | printed p. 16 / PDF p. 19 |
+| June 2026 | printed p. 15 / PDF p. 18 | printed p. 16 / PDF p. 19 |
+| July 2026 | printed p. 15 / PDF p. 18 | printed p. 16 / PDF p. 19 |
+| August 2026 | printed p. 15 / PDF p. 18 | printed p. 16 / PDF p. 19 |
+| September 2026 | printed p. 15 / PDF p. 18 | printed p. 16 / PDF p. 19 |
+
+October 2026 is treated as a Draft and quarantined from reads: no October
+observations are imported, and the database reports `quarantined: 0`.
+
+### Pinned files
+
+Each edition entry stores the source URL, SHA-256, byte count, table pages,
+expected row count, and unit. Ingestion refuses a PDF whose byte count or
+SHA-256 differs from the pinned value. A cached PDF under `data/raw` is
+re-verified before reuse. Network failures retry up to three times; a hash or
+size mismatch is never retried. The PDFs and extracted values are not committed
+to Git, and CI caches only the verified raw PDFs.
+
+### Units, windows, and blanks
+
+- All quantities are **thousand tons**, exactly as printed.
+- **Month** means “for the month of …”; **cumulative** means “up to the month
+  of …” within the bulletin's fiscal-year labelling.
+- A blank source cell is stored as `NULL`, never zero, and is shown as an em
+  dash. Two September 2026 Odisha distribution cells (AAY and PHH, monthly
+  table) are blank and therefore provisional.
+
+### Reconciliation checks
+
+Checks compare integer thousandths without changing source values. A difference
+is classified as `rounding` when `2 × |difference| ≤` the number of rounded
+quantities in the comparison; otherwise it is `material`. The inclusive
+thresholds are:
+
+| Check | Comparison | Rounded quantities | Threshold |
+|---|---|---|---|
+| (a) | Printed Total vs the sum of the 36 State/UT rows | 37 | ±0.0185 |
+| (b) | Printed row components vs the printed row Total | 4 | ±0.002 |
+| (c) | Cumulative(N) − cumulative(N−1) vs monthly(N) | 3 | ±0.0015 |
+
+Material within-edition differences and missing cells make an observation
+provisional. Rounding differences do not. Cross-edition checks are
+status-neutral.
+
+## Known data limitations
+
+- **Distribution does not reconcile across editions.** The quality API reports
+  117 matching, 325 mismatching, and 2 not-comparable distribution comparisons
+  out of 444. The UI therefore never presents a distribution series or chart.
+- **The bulletin's internal year labels conflict.** All 3,960 imported rows
+  carry `reportingPeriodStatus: "conflicting"`. The fiscal-year and period
+  labels have not been confirmed by DFPD.
+- **August 2026 cumulative and monthly tables differ.** Check (c) records 91
+  material and 49 rounding differences for August. The same pattern appears in
+  other editions; these are reported as arithmetic differences, not as evidence
+  of error or wrongdoing.
+- **September 2026 Odisha has two blank distribution cells.** The monthly AAY
+  and PHH cells are blank; the row remains visible with em dashes and is
+  provisional.
+- **No merged historical series.** Editions and windows are not combined into a
+  comparable series, and no trend line is drawn.
+
+## Architecture
+
+```text
+DFPD PDFs (pinned SHA-256)
+  -> scripts/ingest_bulletin.py        verify size + hash, cache data/raw
+  -> scripts/extract_may_2026_state_table.py
+                                       Poppler text -> data/staging/extractions
+  -> scripts/import_data.mjs           checks + reconciliation -> PostgreSQL
+  -> Next.js server components         src/lib/postgres-ui.ts
+  -> /api/v1 JSON                      Zod-validated, rate limited
+  -> Browser UI                        overview, explorer, compare, quality
+```
+
+Folder map:
+
+| Path | Contents |
+|---|---|
+| `config/` | Pinned edition metadata. |
+| `scripts/` | Ingest, extract, import, migrate, and CI assertion scripts. |
+| `db/migrations/` | Transactional PostgreSQL migrations. |
+| `src/app/` | App Router pages and `/api/v1` route handlers. |
+| `src/lib/` | Data access, schemas, rate limiting, and metric helpers. |
+| `src/components/` | Tables, notices, and the application shell. |
+| `tests/e2e/`, `tests_node/`, `tests_python/` | End-to-end, Node, and Python tests. |
+
+See [`docs/architecture.md`](./docs/architecture.md) for the database overview,
+data modes, security headers, and rate-limit behaviour.
+
+## Tech stack
+
+Versions are read from `package.json`:
+
+| Layer | Technology |
+|---|---|
+| Runtime | Node.js `>=22 <23` |
+| Framework | Next.js 16.5.1 (App Router, standalone output) |
+| UI | React 19.3.1, React DOM 19.3.1, Tailwind CSS 4.3.5 |
+| Language | TypeScript 6.0.3 |
+| Validation | Zod 4.6.7 |
+| Database | PostgreSQL 17 (CI service and Compose), `pg` 8.23.1 |
+| Tests | Vitest 5.1.2, `@vitest/coverage-v8` 5.1.2, Playwright 1.65.2 |
+| Lint | ESLint 9.39.5 with `eslint-config-next` 16.5.1 |
+| Data scripts | Python 3.12+ standard library, Poppler `pdftotext`/`pdfinfo` |
+
+No chart library is used. The UI renders tables and CSS-styled summaries.
+
+## Quick start
+
+Prerequisites:
+
+- Node.js 22.x and npm.
+- Python 3.12+ with a working `python3` command.
+- Poppler's `pdftotext` and `pdfinfo`. Xpdf tools with the same names are
+  rejected; set `POPPLER_BIN` to the Poppler `bin` directory if needed.
+- An empty PostgreSQL database (17 or later) and its connection string.
+- Git.
+
+### Windows PowerShell
+
+```powershell
+git clone https://github.com/sohansourab/pds-insight.git
+cd pds-insight
+Copy-Item .env.example .env
+# Edit .env: replace the DATABASE_URL placeholders with your connection string.
 npm ci
+npm run db:migrate
+npm run data:ingest -- --all-configured
+npm run data:extract
+npm run data:import
 npm run dev
 ```
 
-Open <http://localhost:3000>. The default database mode needs `DATABASE_URL`
-(or `DATABASE_URL_POOLED`) in `.env`. Demo mode does not require PostgreSQL:
-start with `PDS_DATA_MODE=demo`.
+Open <http://localhost:3000>.
 
-To smoke-test the standalone production output locally:
+If your local PostgreSQL does not use TLS, append `?sslmode=disable` to
+`DATABASE_URL` in `.env` for local development only. Do not use
+`sslmode=disable` for a hosted database.
 
-```sh
-npm run build
-npm run start
+To override a variable for one command in PowerShell:
+
+```powershell
+$env:DATABASE_URL = "postgresql://user:password@localhost:5432/pds_insight?sslmode=disable"
+npm run db:migrate
 ```
 
-Quality checks:
+### macOS and Linux
+
+The commands are the same after cloning; only the copy and environment syntax
+differ:
 
 ```sh
-npm run lint
-npm run typecheck
-npm test
-npm run test:python
-npm run build
-```
-
-Playwright checks can be run with `npm run e2e` after installing its Chromium
-browser with `npx playwright install chromium`.
-
-## Source staging
-
-The ingestion command accepts only HTTPS PDF URLs under the official DFPD
-Foodgrains Bulletin upload directory. It enforces redirect-host/path checks,
-a 20 MiB limit, records HTTP metadata and a SHA-256 checksum, extracts PDF text
-for review, and creates a timestamped JSON report. It does not create numeric
-records.
-
-```sh
-PDS_BULLETIN_URL='https://dfpd.gov.in/WriteReadData/FoodBulletinUploadDocuments/8e362a0a-a5b9-45e1-9956-131f4a9c8755_Foodgrains%20Bulletin%20For%20May,%202026.pdf' \
-PDS_BULLETIN_EDITION='May 2026' \
-npm run data:ingest
-```
-
-The raw PDF and review artifacts are written beneath `data/`, which is ignored
-by Git. Five editions are pinned in `config/editions.json` and imported with
-`npm run data:import`; October 2026 is quarantined. Do not treat successful
-retrieval or extraction as permission to redistribute the source. When a
-pinned PDF already exists under `data/raw` and matches its configured SHA-256,
-ingestion reuses it without a network request. Network failures are retried up
-to three times; a hash or byte-count mismatch fails immediately and is never
-retried.
-
-The source-specific May 2026 parser is restricted to the reviewed PDF checksum
-and PDF pages 17–18 (printed pages 14–15). It preserves source decimal strings,
-checks the 36 State/UT labels and 11 numeric fields per row, extracts four
-source-reported prior-year rows from the all-scheme summary, records printed
-totals, and reports arithmetic differences without changing values or applying
-a tolerance:
-
-```sh
-python3 scripts/extract_may_2026_state_table.py
-```
-
-The output is written to ignored `data/staging/`; the extractor refuses to
-overwrite a different existing result. This is a local review artifact, not a
-validated dataset: values have not been independently rekeyed, period labels
-conflict, the Distribution definition and reuse terms are unresolved, and
-manual review remains required. The staging extract preserves printed totals
-only for review and does not establish that the printed periods are comparable.
-
-To display the staged rows in the local development UI, bind it to loopback:
-
-```sh
-PDS_DATA_MODE=local-review npm run dev -- --hostname 127.0.0.1
-```
-
-Local-review mode is rejected when `NODE_ENV=production`. Its observation API
-and exports are disabled; the standard demo remains the default. Do not expose
-the development server to a network or treat the local UI as permission to
-redistribute source values.
-
-## PostgreSQL
-
-Docker Compose starts PostgreSQL only; the Next.js app runs on the host:
-
-```sh
+git clone https://github.com/sohansourab/pds-insight.git
+cd pds-insight
 cp .env.example .env
-# Replace POSTGRES_PASSWORD with a unique local password.
-docker compose up -d db
+# Edit .env: replace the DATABASE_URL placeholders.
+npm ci
+npm run db:migrate
+npm run data:ingest -- --all-configured
+npm run data:extract
+npm run data:import
+npm run dev
 ```
 
-Set `DATABASE_URL` to the local database connection string and run (in
-deployment, append `?sslmode=verify-full` to `DATABASE_URL` and
-`DATABASE_URL_POOLED`):
+For a one-command override:
 
 ```sh
-PDS_DATA_MODE=postgres DATABASE_URL='postgresql://pds_user:YOUR_PASSWORD@localhost:5432/pds_insight' npm run db:migrate
-PDS_DATA_MODE=postgres DATABASE_URL='postgresql://pds_user:YOUR_PASSWORD@localhost:5432/pds_insight' npm run dev
+DATABASE_URL="postgresql://user:password@localhost:5432/pds_insight?sslmode=disable" npm run db:migrate
 ```
 
-The migration creates the schema. Five DFPD bulletin editions (May–September
-2026) are imported by `npm run data:import` with edition hashes pinned in
-`config/editions.json`; the import is idempotent and stores 3,960 observations.
-October 2026 remains quarantined and is excluded from reads. Database reads
-expose only validated and provisional observations; the database-mode UI keeps
-editions, windows, and measures separate and never presents a distribution
-series.
+The first ingest downloads about 24 MB of PDFs. Re-running it re-verifies and
+reuses the cached files. The import is idempotent; a second run leaves the
+counts and checksums unchanged.
 
-Exports require `PDS_ALLOW_EXPORT=true`,
-`PDS_REUSE_PERMISSION_CONFIRMED=true`, and PostgreSQL mode. Keep both flags
-disabled until source reuse terms have been confirmed by an authorized human.
+### Legacy local-review mode
 
-## Project documentation
+`PDS_DATA_MODE=local-review` is a development-only legacy mode that reads the
+ignored May 2026 staging JSON. It is rejected when `NODE_ENV=production`, and
+its observation API and export are disabled. It is not part of the quick start.
 
-- [`docs/data_source_spec.md`](./docs/data_source_spec.md): verified source
-  evidence, unresolved questions, official contact research, and a
-  human-review-only request draft.
-- [`docs/metrics_spec.md`](./docs/metrics_spec.md): metric definitions and
-  safeguards; no metrics are computed for the disputed source period.
-- [`docs/implementation_plan.md`](./docs/implementation_plan.md): current
-  implementation and verification status.
-- [`docs/deployment.md`](./docs/deployment.md): deployment preparation and
-  production-readiness gates.
+## Environment variables
 
-No external request, deployment, commit, or push is performed by this project
-setup.
+| Name | Required | Example placeholder | Description |
+|---|---|---|---|
+| `DATABASE_URL` | Yes in `postgres` mode | `postgresql://pds_user:replace-me@localhost:5432/pds_insight` | Connection string used by migrations, import, and runtime. |
+| `DATABASE_URL_POOLED` | No | `postgresql://pds_user:replace-me@pooler.example.com:5432/pds_insight` | Preferred runtime connection when set. |
+| `PDS_DATA_MODE` | No (default `postgres`) | `postgres` | `postgres`, `demo`, or legacy `local-review`. |
+| `PDS_ALLOW_EXPORT` | No (default `false`) | `false` | Must remain `false` until reuse permission is confirmed. |
+| `PDS_REUSE_PERMISSION_CONFIRMED` | No (default `false`) | `false` | Second gate for the export endpoint. |
+| `PDS_DATA_DIR` | No (default `./data`) | `./data` | Raw PDFs, retrieval reports, and staging extracts. |
+| `PDS_BULLETIN_EDITION` | No (default `May 2026`) | `May 2026` | Edition for single-edition ingest. Ignored by `--all-configured`. |
+| `PDS_BULLETIN_URL` | No | `https://dfpd.gov.in/...pdf` | URL for single-edition ingest. Ignored by `--all-configured`. |
+| `POPPLER_BIN` | No | `/path/to/poppler/bin` | Poppler `bin` directory when its tools are not first on `PATH`. |
+| `POSTGRES_PASSWORD` | Only for Compose | `replace-me` | Password for the local Compose database. |
+
+Note: for deployment, append `?sslmode=verify-full` to both database URLs so
+the certificate and hostname are verified. The CI service container uses
+`sslmode=disable` only because it is disposable and local.
+
+## Scripts reference
+
+| Command | Purpose |
+|---|---|
+| `npm run dev` | Start the Next.js development server. |
+| `npm run build` | Build the standalone production output. |
+| `npm run start` | Prepare and start the standalone server after a build. |
+| `npm run lint` | Run ESLint. |
+| `npm run typecheck` | Run `tsc --noEmit`. |
+| `npm test` | Run Vitest and the Node import tests. |
+| `npm run test:coverage` | Run the same tests with V8 coverage thresholds. |
+| `npm run test:watch` | Run Vitest in watch mode. |
+| `npm run test:python` | Run the Python unit tests. |
+| `npm run e2e` | Run Playwright against the configured PostgreSQL data. |
+| `npm run db:migrate` | Apply pending SQL migrations. |
+| `npm run data:ingest` | Retrieve and verify bulletins; `-- --all-configured` uses all pinned editions. |
+| `npm run data:extract` | Extract the configured monthly and cumulative tables. |
+| `npm run data:import` | Import staging JSON into PostgreSQL. |
+| `python3 scripts/ingest_bulletin.py` | Retrieve one or all pinned editions with hash checks. |
+| `python3 scripts/extract_may_2026_state_table.py` | Extract tables to `data/staging/extractions/`. |
+| `python3 scripts/poppler.py` | Resolver module used by both Python scripts. |
+| `node scripts/migrate.mjs` | Migration runner used by `db:migrate`. |
+| `node scripts/import_data.mjs` | Import runner used by `data:import`. |
+| `node scripts/import_logic.mjs` | Pure reconciliation helpers imported by tests and the importer. |
+| `node scripts/prepare-standalone.mjs` | Copies static assets into the standalone build. |
+| `node scripts/ci/assert-import.mjs` | Prints and asserts CI import counts. |
+
+## API reference
+
+All endpoints are read-only `GET` requests. Base URL:
+`http://localhost:3000/api/v1`.
+
+### `GET /health`
+
+```bash
+curl http://localhost:3000/api/v1/health
+```
+
+```json
+{
+  "status": "ready",
+  "mode": "postgres",
+  "counts": {
+    "editions": 5,
+    "observations": 3960
+  }
+}
+```
+
+Returns `403 MODE_FORBIDDEN` outside PostgreSQL mode and `503 NOT_READY` when
+the dataset cannot be read.
+
+### `GET /summary`
+
+```bash
+curl http://localhost:3000/api/v1/summary
+```
+
+```json
+{
+  "mode": "postgres",
+  "editionCount": 5,
+  "editions": ["May 2026", "June 2026", "July 2026", "August 2026", "September 2026"],
+  "states": 36,
+  "observationCountsByStatus": {
+    "validated": 3958,
+    "provisional": 2,
+    "quarantined": 0,
+    "pending": 0,
+    "total": 3960
+  },
+  "lastIngestion": "2026-12-15T15:22:06.001Z"
+}
+```
+
+### `GET /periods`
+
+```bash
+curl http://localhost:3000/api/v1/periods
+```
+
+Trimmed response (one of five editions):
+
+```json
+{
+  "mode": "postgres",
+  "count": 5,
+  "periods": [
+    {
+      "edition": "May 2026",
+      "sha256Prefix": "78d1826eb344",
+      "sourceUrl": "https://dfpd.gov.in/WriteReadData/FoodBulletinUploadDocuments/8e362a0a-a5b9-45e1-9956-131f4a9c8755_Foodgrains%20Bulletin%20For%20May,%202026.pdf",
+      "retrievedAt": "2026-12-15T14:10:32.556Z",
+      "windows": [
+        {"type": "month", "printedPage": 15, "pdfPage": 18, "observationCount": 396},
+        {"type": "cumulative", "printedPage": 16, "pdfPage": 19, "observationCount": 396}
+      ]
+    }
+  ]
+}
+```
+
+### `GET /quality`
+
+```bash
+curl http://localhost:3000/api/v1/quality
+```
+
+Trimmed response (one edition and one material issue shown; `crossEditionIssues`
+is omitted here):
+
+```json
+{
+  "mode": "postgres",
+  "editions": [
+    {
+      "edition": "May 2026",
+      "issueCount": 64,
+      "counts": [
+        {"type": "aggregate_total_mismatch", "category": "within_edition", "severity": "rounding", "count": 15},
+        {"type": "cumulative_monthly_delta_not_applicable", "category": "cross_edition", "severity": "informational", "count": 1},
+        {"type": "row_component_total_mismatch", "category": "within_edition", "severity": "rounding", "count": 48}
+      ]
+    }
+  ],
+  "distributionFlag": {
+    "active": true,
+    "message": "distribution: does not reconcile across editions",
+    "matches": 117,
+    "mismatches": 325,
+    "notComparable": 2,
+    "comparisons": 444
+  },
+  "materialIssues": [
+    {
+      "edition": "June 2026",
+      "issueCode": "cumulative_monthly_delta_mismatch",
+      "category": "cross_edition",
+      "severityClass": "material",
+      "windowType": "month",
+      "stateLabel": "Total",
+      "sourceRowNumber": null,
+      "measure": "distribution",
+      "beneficiaryCategory": "TOTAL",
+      "column": "distribution.total",
+      "printedValue": "3742.452",
+      "computedValue": "4831.758",
+      "difference": "1089.306",
+      "unit": "thousand tons"
+    }
+  ]
+}
+```
+
+### `GET /observations`
+
+Query parameters:
+
+| Name | Values | Default |
+|---|---|---|
+| `edition` | Edition label, e.g. `May 2026` | none |
+| `window` | `month` or `cumulative` | none |
+| `state` | Case-insensitive State/UT label search | none |
+| `measure` | `allocation`, `offtake`, `distribution` | none |
+| `category` | `AAY`, `PHH`, `TIDE_OVER`, `TOTAL` | none |
+| `scheme` | Scheme label, e.g. `NFSA` | none |
+| `sort` | `state`, `edition`, `measure`, `category`, `quantity` | none |
+| `order` | `asc` or `desc` | `asc` |
+| `limit` | 1–100 | `50` |
+| `offset` | 0–100000 | `0` |
+
+```bash
+curl "http://localhost:3000/api/v1/observations?window=month&limit=1"
+```
+
+```json
+{
+  "mode": "postgres",
+  "total": 1980,
+  "count": 1,
+  "limit": 1,
+  "offset": 0,
+  "edition": null,
+  "windowType": "month",
+  "observations": [
+    {
+      "id": "320",
+      "stateLabel": "A & N Island",
+      "normalizedStateKey": "a and n island",
+      "stateCode": null,
+      "scheme": "NFSA",
+      "beneficiaryCategory": "AAY",
+      "measure": "allocation",
+      "originalQuantity": "0.132",
+      "originalUnit": "thousand tons",
+      "normalizedQuantity": null,
+      "normalizedUnit": null,
+      "reportingPeriodLabel": "Offtake and Distribution of foodgrains for 2026-27 as against the allocation for the month of May, 2026 under NFSA",
+      "windowType": "month",
+      "reportingPeriodStatus": "conflicting",
+      "measureDefinitionStatus": "source-defined",
+      "sourceEdition": "May 2026",
+      "sourceUrl": "https://dfpd.gov.in/WriteReadData/FoodBulletinUploadDocuments/8e362a0a-a5b9-45e1-9956-131f4a9c8755_Foodgrains%20Bulletin%20For%20May,%202026.pdf",
+      "printedPage": 15,
+      "pdfPage": 18,
+      "sourceRowNumber": "30",
+      "validationStatus": "validated",
+      "materialIssueCount": 0
+    }
+  ],
+  "printedTotal": null
+}
+```
+
+When both `edition` and `window` are supplied, `printedTotal` contains the
+source-printed Total row for that table.
+
+### `GET /export`
+
+```bash
+curl -i http://localhost:3000/api/v1/export
+```
+
+```json
+{
+  "error": "Exports are disabled until reuse permission is confirmed.",
+  "code": "EXPORT_DISABLED"
+}
+```
+
+Status `403` unless `PDS_ALLOW_EXPORT=true` and
+`PDS_REUSE_PERMISSION_CONFIRMED=true` in PostgreSQL mode. A CSV response is
+returned only then. A `RangeError` while building a large CSV returns
+`413 EXPORT_TOO_LARGE`.
+
+### Status codes and error codes
+
+| Status | Code | Meaning |
+|---|---|---|
+| 200 | — | Success. |
+| 400 | `INVALID_FILTERS` | Invalid query parameter or pagination value. |
+| 403 | `MODE_FORBIDDEN` | The active data mode does not serve this endpoint. |
+| 403 | `EXPORT_DISABLED` | Export flags are not enabled. |
+| 403 | `EXPORT_NOT_ALLOWED` | The active mode cannot export. |
+| 413 | `EXPORT_TOO_LARGE` | CSV output exceeded an internal range limit. |
+| 429 | `RATE_LIMITED` | More than 60 requests in 60 seconds from one IP. |
+| 500 | `INTERNAL_ERROR` | Unhandled data access failure. |
+| 503 | `NOT_READY` | The configured dataset cannot be read. |
+
+Error responses have the shape
+`{"error": "...", "code": "...", "issues": [...]}`; `issues` appears for
+validation failures.
+
+### Rate limiting
+
+Each `/api/v1` route allows 60 requests per 60 seconds per client IP. The IP is
+the first valid `x-forwarded-for` token, otherwise a shared `unknown` bucket.
+A rejected request returns `429`, `Retry-After` in seconds, and:
+
+```json
+{"error": "Too many requests. Try again later.", "code": "RATE_LIMITED"}
+```
+
+The counter is in memory per server instance and resets on restart. Hosted
+deployments also need a provider-level limit.
+
+## Testing
+
+```bash
+npm test                  # 83 Vitest tests + 6 Node tests
+npm run test:coverage     # same tests with coverage thresholds
+npm run test:python       # 27 Python tests, 0 skips with Poppler installed
+npx playwright install chromium
+npm run e2e               # 11 Playwright tests against PostgreSQL-mode data
+```
+
+Coverage is scoped to `src/lib` with thresholds of 52% statements, 49%
+branches, 54% functions, and 53% lines. On a clean checkout the suite measured
+54.22% / 52.24% / 55.91% / 54.88%.
+
+CI in [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) runs four jobs:
+
+- **quality** — `npm ci`, lint, typecheck, coverage tests, and Python tests with
+  `poppler-utils` installed.
+- **integration** — PostgreSQL 17 service, migrations, verified ingest,
+  extraction, import of five editions, count assertions, and a second import
+  that must produce an identical snapshot.
+- **e2e** — rebuilds the dataset, builds the production app, installs Chromium,
+  runs Playwright, and uploads the HTML report on failure.
+- **audit** — `npm audit --audit-level=high`.
+
+The workflow does not deploy and does not access production secrets.
+
+## Deployment
+
+**Status: in progress — not deployed.**
+
+Intended target: Vercel for the Next.js standalone app and Neon for
+PostgreSQL. Intended steps:
+
+1. Create a Neon database and a least-privilege role.
+2. Set `DATABASE_URL` and `DATABASE_URL_POOLED` with `sslmode=verify-full`.
+3. Run `npm run db:migrate` as a release step with a backup and rollback plan.
+4. Run the ingest, extract, and import steps once against the target database.
+5. Deploy the app with `PDS_DATA_MODE=postgres` and both export flags `false`.
+6. Smoke-test `/api/v1/health` and the five UI routes.
+7. Add a provider-level rate limit and verify the security headers.
+
+See [`docs/deployment.md`](./docs/deployment.md) for the current constraints and
+readiness checklist.
+
+## Data licensing and attribution
+
+The data comes from the DFPD Foodgrains Bulletin. The NFSA/SCAN
+[Copyright Policy](https://nfsa.gov.in/policies/copyright-policy), checked on
+2026-12-16, states:
+
+> “Copyright and reuse of material on this portal shall be governed by the
+> Department's approved copyright policy and applicable law.”
+
+> “Before reproducing third-party material, obtain permission from the
+> respective copyright holder. The final policy text and any reuse licence must
+> be approved by the Department.”
+
+In short: government publication does not by itself grant an open-data licence
+for bulk extraction or redistribution. **Reuse permission from DFPD has not
+been confirmed; export is disabled.** The application shows attribution
+(“Source: DFPD Foodgrains Bulletin, May–September 2026 editions”) and keeps the
+source URL, page, edition, and SHA-256 with the data.
+
+The code license does not cover the DFPD data. See [License](#license).
+
+## Roadmap
+
+- Support older bulletin layouts after their table structure is reviewed.
+- Add the final October 2026 edition if DFPD publishes it and its labels are
+  verified.
+- Enable CSV export only after written reuse permission.
+- Add additional official sources only after their terms and field definitions
+  are verified.
+
+## Contributing
+
+Keep changes small and preserve source values, units, windows, and validation
+status. Run `npm run lint`, `npm run typecheck`, `npm test`,
+`npm run test:python`, and `npm run e2e` before opening a pull request. Do not
+commit PDFs, staging extracts, database dumps, or any `.env` file.
+
+## Security
+
+Do not open a public issue containing credentials, connection strings, or
+personal data. Report a suspected vulnerability through the repository's
+GitHub issue tracker with a minimal description and ask for a private channel;
+include reproduction steps only after a private channel is established. Never
+commit secrets; use environment variables and the hosting provider's secret
+manager.
+
+## License
+
+Code license: to be added (MIT proposed). The DFPD data is not covered by the
+code license.

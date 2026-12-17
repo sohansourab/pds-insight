@@ -1,90 +1,127 @@
 # PDS Insight — metrics specification
 
-**Review status:** Phase 0 proposal. Metrics are conditional on source
-definitions, fields, periods and units being verified. Field names below are
-conceptual labels, not a database schema. No findings or numeric results are
-reported.
+**Status (2026-12-16):** Partially implemented. The application displays
+as-published values and implements the reconciliation checks and the
+offtake-to-allocation ratio described below. It does not publish a merged
+historical series, a distribution series, trends, or rankings. Definitions for
+“Distribution” remain unresolved.
 
 ## Measure definitions
 
-- **Allocation:** The DFPD May 2026 Foodgrains Bulletin defines this as
-  foodgrains allocated from the Central Pool to State governments for further
-  distribution (glossary, printed page 2 / PDF page 5). It is an
-  administrative quantity, not proof that grain was lifted or reached a
-  beneficiary.
-- **Offtake/lifting:** The same glossary defines this as the quantity of
-  foodgrains lifted by State governments from the Central Pool for further
-  distribution (printed page 2 / PDF page 5). Do not treat it as beneficiary
-  distribution. Recheck this definition against any other source before
-  combining measures.
-- **Distribution:** The May 2026 bulletin reports a separate “Distribution”
-  measure with AAY and PHH subcolumns in its State/UT tables (printed pages
-  15–16 / PDF pages 18–19), but the inspected glossary does not define its
-  operational meaning. Until clarified, treat it only as a source-labelled
-  quantity; do not assume it means household receipt, consumption or the same
-  transaction measure as IMPDS.
+- **Allocation:** Foodgrains allocated from the Central Pool to State
+  governments for further distribution (bulletin glossary, printed page 2 /
+  PDF page 5). It is an administrative quantity, not proof of lifting or
+  beneficiary receipt.
+- **Offtake/lifting:** The quantity lifted by State governments from the Central
+  Pool for further distribution (same glossary). It is not beneficiary
+  distribution.
+- **Distribution:** The State/UT tables report a separate “Distribution”
+  measure with AAY and PHH columns, but the inspected glossary does not define
+  its operational meaning. Treat it as a source-labelled quantity only. Do not
+  assume household receipt, consumption, or equivalence with IMPDS
+  transactions.
 
-These measures must retain their source, geography, scheme, commodity, unit
-and exact reporting period. Do not equate allocation, offtake and distribution
-or force a same-period balance: timing, stocks, carry-forward, later updates and
-different reporting coverage can separate them.
+These measures keep their source, geography, scheme, commodity, unit, and exact
+reporting period. They are not equated, and no same-period balance is forced.
 
-## Proposed metrics
+## Implemented
 
-| Metric | Formula and required inputs | Unit | Interpretation and limitations |
+### Offtake-to-allocation ratio
+
+- Formula: `100 × offtake / allocation`, matched on geography, edition, window,
+  measure category, and the displayed monthly table.
+- Implementation: `src/lib/ratio.ts`, used by the compare view.
+- Output: one decimal place, e.g. `97.4%`.
+- A missing input or a zero allocation returns “not available”; it is never
+  shown as zero or infinity.
+- Interpretation: reported offtake relative to reported allocation for that
+  grouping. It does not establish utilization, entitlement fulfilment, leakage,
+  or beneficiary receipt. A ratio above 100% is a prompt to check carryover,
+  period alignment, and definitions, not an accusation.
+
+### Reconciliation checks
+
+All comparisons use integer thousandths and preserve the printed decimal
+strings. A difference is `rounding` when
+`2 × |difference| ≤ rounded quantity count`; otherwise it is `material`. The
+boundaries are inclusive.
+
+| Check | Comparison | Rounded quantities | Inclusive threshold |
 |---|---|---|---|
-| **Allocation quantity** | Sum `allocation_qty` for one State/UT (or India total), scheme, commodity and exact period. | Source unit; normalize to metric tonnes (MT) only after verifying conversion. | Authorized amount for that grouping. A sum is valid only when records are mutually exclusive and not duplicate or superseding orders. It does not measure delivery or need. |
-| **Offtake quantity** | Sum `offtake_qty` for the same geography, scheme, commodity and period. | Source unit; normalize to MT only after verification. | Reported quantity lifted under the source definition. A period may not align with the allocation authorization or consumer distribution period. |
-| **Offtake-to-allocation ratio** | `100 × offtake_qty / allocation_qty`. Inputs must match geography, scheme, commodity, unit and reporting period. | Percent (%) | Describes reported offtake relative to allocation. It does not claim utilization, entitlement fulfillment or leakage. If allocation is zero, return not applicable; do not divide or report zero. A ratio above 100% requires checks for carryover, period mismatch, later updates and definitions, not an accusation. |
-| **Allocation–offtake gap** | `allocation_qty − offtake_qty` for aligned inputs. | MT (after verified normalization) | Positive values mean reported allocation exceeds reported offtake for the selected grouping and periods. The difference is not necessarily unlifted stock or a loss; timing and source coverage may explain it. |
-| **Distribution per covered person** | `1000 × distribution_qty_MT / beneficiary_person_count`, using a beneficiary count valid for the same geography, scheme and period. | kg per covered person per period | Supports cautious regional comparison. Requires MT and person-count definitions to be verified and time-aligned. Do not substitute ration-card counts for people; distributions may reflect entitlement, household composition, eligibility and reporting coverage. |
-| **Regional share** | `100 × state_metric / India_metric`, calculated separately for allocation, offtake or distribution with the same scheme, commodity and period. | Percent (%) | Shows a region's share of the reported national total, not per-capita fairness or adequacy. If the national denominator is zero or missing, return not applicable. Check that State/UT records form a complete, non-overlapping national total. |
-| **Comparable-period change** | `100 × (x_t − x_prev) / x_prev`, where `x` is one selected quantity and `prev` is the directly comparable prior period. Compare the same geography, scheme, commodity and measure. | Percent (%) | Describes change, not its cause. Compare like calendar months or like fiscal-year-to-date windows; do not compare a full period with a partial one. If the prior value is zero, report the absolute difference and mark percentage change undefined. |
-| **Expected-cell completeness** | `100 × observed valid cells / expected applicable cells`, for a declared geography × scheme × commodity × period set. | Percent (%) | Measures reporting completeness only after the expected set and applicability rules are defined. A blank, suppressed, unavailable or not-applicable cell is not zero. Publish the missing-cell count and reason categories alongside the percentage. |
-| **State-to-national reconciliation difference** | `sum(state_metric) − reported_India_metric`; optionally divide the absolute difference by the reported India metric and multiply by 100 when that denominator is nonzero. | MT and, optionally, percent | Flags disagreement between reported aggregate and component totals. Requires identical coverage, period, unit and definitions. It is a data-quality check, not evidence of wrongdoing; no tolerance is set until source conventions are verified. |
-| **Unusual-change review flag** | For comparable observations, compute robust score `0.6745 × (x_t − median(B)) / MAD(B)`, where `B` is a predeclared baseline of the same geography, scheme, commodity, measure and seasonal period, and `MAD(B) = median(|x − median(B)|)`. | Robust-score units (dimensionless) | Prioritizes records for review, not conclusions. Set baseline length and flag threshold before analysis. If the baseline is insufficient or MAD is zero, mark the score unavailable and review the absolute change and source data instead. A flag never establishes fraud, diversion or food leakage; we do not claim any of them. |
+| (a) | Printed Total vs the sum of the 36 State/UT rows | 37 | ±0.0185 thousand tons |
+| (b) | Printed row components vs the printed row Total | 4 (fixed count used by the importer) | ±0.002 thousand tons |
+| (c) | Cumulative(N) − cumulative(N−1) vs monthly(N) | 3 | ±0.0015 thousand tons |
 
-For all formulas, `x` is a verified quantity and `t` is an explicit reporting
-period, not a retrieval date. A missing input makes the derived metric
-unavailable; do not substitute zero or impute silently.
+Implemented in `scripts/extract_may_2026_state_table.py`,
+`scripts/import_data.mjs`, and `scripts/import_logic.mjs`.
 
-## Period, publication-update and missing-data rules
+Status effects:
 
-1. **Align before comparing.** Establish whether a source reports calendar
-   month, fiscal year, year-to-date, allocation order validity, or another
-   period. Compare only matching coverage. For year-to-date comparisons, compare
-   identical start and end months. Do not infer the meaning of “up to” from a
-   table title alone. A source-reported historical summary may be displayed
-   verbatim for review, but it is not a comparable series until its period
-   labels, coverage and later updates are verified.
-2. **Preserve publication updates.** Retain publication/edition date, retrieval date and
-   provisional/final or updated status when available. Keep as-published
-   versions distinct; select one explicit version for each analysis and
-   recompute affected metrics after an update. Never add duplicate original
-   and updated records together.
-3. **Distinguish zero from missing.** A reported numeric zero is a value.
-   Blank, suppressed, unavailable, not reported and not applicable are
-   separate states. Do not turn any of them into zero. Publish coverage and
-   missingness with results.
-4. **Guard denominators.** A zero denominator yields not applicable/undefined,
-   never infinity or an invented zero rate. Keep absolute differences when a
-   percentage is undefined.
-5. **Normalize only verified units and categories.** Preserve source
-   quantities and units; convert only with a documented, dimensionally valid
-   conversion. Do not merge rice, fortified rice, coarse grains or other
-   categories unless the source definitions establish equivalence.
-6. **Keep levels and populations distinct.** Do not aggregate State/UT, district,
-   FPS, transaction, ration-card and person-level measures as if they were
-   interchangeable. For regional comparisons, state denominator, geography
-   boundary/version and beneficiary-count reference date.
-7. **Interpret flags cautiously.** Unusual changes and reconciliation gaps
-   prompt source and period checks. They do not establish cause or intent, and
-   we do not claim fraud or food leakage.
+- Material within-edition differences and missing cells make the affected
+  observation `provisional`.
+- Rounding differences do not change validation status.
+- Cross-edition check (c) is recorded but is status-neutral.
+- May 2026 has no prior cumulative edition, so check (c) is recorded as
+  `not_applicable_no_previous_edition`.
 
-## Decisions required before implementation
+### Distribution reconciliation flag
 
-Verify official definitions for allocation, offtake and distribution; select
-authoritative source fields and versions; determine compatible grain,
-scheme and geographic categories; define period alignment and completeness
-rules; and approve the baseline and review threshold for anomaly flags. Until
-then, these are metric definitions for review, not computed measures.
+For each geography, category, and column, printed distribution values are
+compared across editions. The API reports matches, mismatches, and
+not-comparable cells. The current result is 117 matches, 325 mismatches, and 2
+not-comparable comparisons out of 444. Because the measure does not reconcile,
+the UI does not present a distribution series or chart.
+
+### Missing cells
+
+A blank source cell is stored as `NULL` and displayed as an em dash with the
+tooltip “not reported in source”. It is never zero. Missing cells are listed in
+the data-quality view and make the affected observation provisional.
+
+## Proposed, not implemented
+
+These metrics remain proposals. They are not computed or displayed by the
+current application.
+
+| Metric | Formula | Why it is not shown |
+|---|---|---|
+| Allocation quantity sum | Sum `allocation_qty` for a selected grouping and period | Values are displayed as published; no aggregation is published. |
+| Offtake quantity sum | Sum `offtake_qty` for the same grouping and period | Same as above. |
+| Allocation–offtake gap | `allocation_qty − offtake_qty` | Requires verified period alignment and would invite a loss interpretation the data cannot support. |
+| Distribution per covered person | `1000 × distribution_MT / beneficiary_count` | Distribution is undefined and beneficiary counts are not imported. |
+| Regional share | `100 × state_metric / India_metric` | The source totals are not treated as a complete, non-overlapping national total. |
+| Comparable-period change | `100 × (x_t − x_prev) / x_prev` | No verified comparable series exists; the app deliberately shows no trend. |
+| Expected-cell completeness | `100 × valid cells / expected cells` | The expected applicable set is not defined. |
+| State-to-national reconciliation difference | `sum(state) − reported_India` | Check (a) implements the absolute difference; the percent variant is not published. |
+| Unusual-change review flag | `0.6745 × (x_t − median(B)) / MAD(B)` | No baseline length or flag threshold has been approved. |
+
+For any future formula, `x` is a verified quantity and `t` is an explicit
+reporting period, not a retrieval date. A missing input makes a derived metric
+unavailable; zero is not substituted.
+
+## Period, update, and missing-data rules
+
+1. **Align before comparing.** Compare calendar month with calendar month, and
+   year-to-date with the same start and end months. Do not infer “up to” from a
+   table title alone. Source-reported historical summaries are shown as printed,
+   not as a comparable series.
+2. **Preserve publication updates.** Keep edition, retrieval date, hash, and
+   revision status. Never add duplicate original and updated records together.
+3. **Distinguish zero from missing.** A printed zero is a value. Blank,
+   suppressed, unavailable, and not-applicable are separate states.
+4. **Guard denominators.** A zero denominator yields not applicable, never
+   infinity or an invented zero rate.
+5. **Normalize only verified units.** The imported unit is thousand tons.
+   Preserve source quantities; do not silently convert to metric tonnes.
+6. **Keep levels distinct.** Do not treat State/UT, district, FPS,
+   transaction, and person-level measures as interchangeable.
+7. **Interpret flags cautiously.** Reconciliation gaps prompt source and period
+   checks. They do not establish cause or intent, and the app does not claim
+   fraud or food leakage.
+
+## Decisions still required
+
+DFPD has not confirmed the reporting periods, the operational definition of
+“Distribution”, publication-update conventions, or reuse terms. Until then,
+only the implemented checks above are published; the proposed metrics remain
+definitions for review.
