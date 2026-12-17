@@ -10,7 +10,7 @@ and request controls. It reflects the code in `scripts/`, `db/migrations/`,
 flowchart LR
   A["DFPD Foodgrains Bulletin PDFs<br/>5 editions, pinned SHA-256"] --> B["ingest_bulletin.py<br/>host/redirect checks, 20 MiB limit,<br/>size + SHA-256 verification"]
   B --> C["data/raw<br/>PDF + retrieval report"]
-  C --> D["extract_may_2026_state_table.py<br/>Poppler pdftotext/pdfinfo"]
+  C --> D["extract_state_tables.py<br/>Poppler pdftotext/pdfinfo"]
   D --> E["data/staging/extractions<br/>monthly + cumulative JSON"]
   E --> F["import_data.mjs<br/>schema checks, reconciliation,<br/>idempotent import"]
   F --> G[("PostgreSQL<br/>observations + issues")]
@@ -32,7 +32,7 @@ SHA-256 values.
 | `config/editions.json` | Pinned edition metadata: source URL, SHA-256, byte count, table pages, expected rows and units. |
 | `db/migrations/` | Transactional SQL migrations applied by `scripts/migrate.mjs`. |
 | `scripts/ingest_bulletin.py` | Retrieves or reuses a pinned PDF, verifies size and hash, writes a retrieval report. |
-| `scripts/extract_may_2026_state_table.py` | Extracts the monthly and cumulative State/UT tables to staging JSON. |
+| `scripts/extract_state_tables.py` | Extracts the monthly and cumulative State/UT tables to staging JSON. |
 | `scripts/import_data.mjs` | Validates staging, computes reconciliation issues, writes PostgreSQL rows idempotently. |
 | `scripts/import_logic.mjs` | Pure helpers for thousandths comparison, rounding severity, and observation keys. |
 | `scripts/poppler.py` | Resolves Poppler `pdftotext`/`pdfinfo` and rejects Xpdf. |
@@ -56,7 +56,7 @@ SHA-256 values.
    count and SHA-256 before a file is staged. A cached PDF under `data/raw` is
    re-verified the same way. Network failures retry up to three times; a hash
    or size mismatch is never retried.
-2. **Extract.** `extract_may_2026_state_table.py` renders the configured
+2. **Extract.** `extract_state_tables.py` renders the configured
    monthly and cumulative pages with Poppler, checks the table title, unit,
    row count, row labels, and numeric field widths, and writes JSON under
    `data/staging/extractions/`. Blank source cells stay blank.

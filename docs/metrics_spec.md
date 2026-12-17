@@ -52,7 +52,7 @@ boundaries are inclusive.
 | (b) | Printed row components vs the printed row Total | 4 (fixed count used by the importer) | ±0.002 thousand tons |
 | (c) | Cumulative(N) − cumulative(N−1) vs monthly(N) | 3 | ±0.0015 thousand tons |
 
-Implemented in `scripts/extract_may_2026_state_table.py`,
+Implemented in `scripts/extract_state_tables.py`,
 `scripts/import_data.mjs`, and `scripts/import_logic.mjs`.
 
 Status effects:

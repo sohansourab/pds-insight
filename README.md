@@ -126,7 +126,7 @@ status-neutral.
 ```text
 DFPD PDFs (pinned SHA-256)
   -> scripts/ingest_bulletin.py        verify size + hash, cache data/raw
-  -> scripts/extract_may_2026_state_table.py
+  -> scripts/extract_state_tables.py
                                        Poppler text -> data/staging/extractions
   -> scripts/import_data.mjs           checks + reconciliation -> PostgreSQL
   -> Next.js server components         src/lib/postgres-ui.ts
@@ -286,7 +286,7 @@ the certificate and hostname are verified. The CI service container uses
 | `npm run data:extract` | Extract the configured monthly and cumulative tables. |
 | `npm run data:import` | Import staging JSON into PostgreSQL. |
 | `node scripts/run-python.mjs scripts/ingest_bulletin.py [--all-configured]` | Run ingest with the resolved Python interpreter. |
-| `node scripts/run-python.mjs scripts/extract_may_2026_state_table.py` | Run extraction with the resolved Python interpreter. |
+| `node scripts/run-python.mjs scripts/extract_state_tables.py` | Run extraction with the resolved Python interpreter. |
 | `node scripts/python_command.mjs` | Resolver module for `PYTHON`, `python3`, `python`, and `py -3`. |
 | `scripts/poppler.py` | Resolver module used by both Python scripts. |
 | `scripts/env_file.py` | Loads repository-root `.env` values for the Python scripts. |

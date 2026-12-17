@@ -19,7 +19,7 @@
     "e2e": "playwright test",
     "db:migrate": "node scripts/migrate.mjs",
     "data:ingest": "node scripts/run-python.mjs scripts/ingest_bulletin.py",
-    "data:extract": "node scripts/run-python.mjs scripts/extract_may_2026_state_table.py",
+    "data:extract": "node scripts/run-python.mjs scripts/extract_state_tables.py",
     "data:import": "node scripts/import_data.mjs"
   },
   "dependencies": {
@@ -27,7 +27,6 @@
     "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "recharts": "3.11.3",
     "zod": "4.6.7"
   },
   "devDependencies": {

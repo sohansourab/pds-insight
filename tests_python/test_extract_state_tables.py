@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from scripts.poppler import resolve_pdftotext
-from scripts.extract_may_2026_state_table import (
+from scripts.extract_state_tables import (
     TableExtractionError,
     extract_configured_editions,
     extract_edition,
@@ -84,7 +84,7 @@ class TableGuardTests(unittest.TestCase):
             args=[], returncode=0, stdout="Andhra Pradesh – 31.796\n", stderr=""
         )
         with mock.patch(
-            "scripts.extract_may_2026_state_table.subprocess.run",
+            "scripts.extract_state_tables.subprocess.run",
             return_value=completed,
         ) as run:
             text = extract_page_text("pdftotext", 18, Path("bulletin.pdf"))
@@ -101,7 +101,7 @@ class TableGuardTests(unittest.TestCase):
     def test_layout_option_is_an_argument(self):
         completed = subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")
         with mock.patch(
-            "scripts.extract_may_2026_state_table.subprocess.run",
+            "scripts.extract_state_tables.subprocess.run",
             return_value=completed,
         ) as run:
             extract_page_text("pdftotext", 19, Path("bulletin.pdf"), layout=True)

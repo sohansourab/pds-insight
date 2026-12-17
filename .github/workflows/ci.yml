@@ -122,7 +122,7 @@ jobs:
         run: python3 scripts/ingest_bulletin.py --all-configured
 
       - name: Extract bulletin tables
-        run: python3 scripts/extract_may_2026_state_table.py --data-dir data
+        run: python3 scripts/extract_state_tables.py --data-dir data
 
       - name: Import first run
         run: npm run data:import
@@ -198,7 +198,7 @@ jobs:
         run: |
           npm run db:migrate
           python3 scripts/ingest_bulletin.py --all-configured
-          python3 scripts/extract_may_2026_state_table.py --data-dir data
+          python3 scripts/extract_state_tables.py --data-dir data
           npm run data:import
           node scripts/ci/assert-import.mjs
 
