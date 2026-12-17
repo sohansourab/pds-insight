@@ -172,9 +172,13 @@ No chart library is used. The UI renders tables and CSS-styled summaries.
 Prerequisites:
 
 - Node.js 22.x and npm.
-- Python 3.12+ with a working `python3` command.
+- Python 3.12+. The npm scripts resolve an interpreter via `PYTHON` (if set),
+  `python3`, `python`, or `py -3`, so a Windows install without a `python3`
+  command also works.
 - Poppler's `pdftotext` and `pdfinfo`. Xpdf tools with the same names are
-  rejected; set `POPPLER_BIN` to the Poppler `bin` directory if needed.
+  rejected. Leave `POPPLER_BIN` unset or commented out when Poppler is first on
+  `PATH`; otherwise set it to the Poppler `bin` directory in your shell or in
+  `.env`.
 - An empty PostgreSQL database (17 or later) and its connection string.
 - Git.
 
@@ -234,6 +238,9 @@ The first ingest downloads about 24 MB of PDFs. Re-running it re-verifies and
 reuses the cached files. The import is idempotent; a second run leaves the
 counts and checksums unchanged.
 
+The migration, import, and Python scripts read repository-root `.env`; a
+variable already set in your shell takes precedence over `.env`.
+
 ### Legacy local-review mode
 
 `PDS_DATA_MODE=local-review` is a development-only legacy mode that reads the
@@ -252,7 +259,8 @@ its observation API and export are disabled. It is not part of the quick start.
 | `PDS_DATA_DIR` | No (default `./data`) | `./data` | Raw PDFs, retrieval reports, and staging extracts. |
 | `PDS_BULLETIN_EDITION` | No (default `May 2026`) | `May 2026` | Edition for single-edition ingest. Ignored by `--all-configured`. |
 | `PDS_BULLETIN_URL` | No | `https://dfpd.gov.in/...pdf` | URL for single-edition ingest. Ignored by `--all-configured`. |
-| `POPPLER_BIN` | No | `/path/to/poppler/bin` | Poppler `bin` directory when its tools are not first on `PATH`. |
+| `POPPLER_BIN` | No | `/path/to/poppler/bin` | Poppler `bin` directory when its tools are not first on `PATH`. Leave unset/commented to use `PATH`. |
+| `PYTHON` | Only to override | `py -3` | Python command the npm scripts run instead of trying `python3`, `python`, then `py -3`. |
 | `POSTGRES_PASSWORD` | Only for Compose | `replace-me` | Password for the local Compose database. |
 
 Note: for deployment, append `?sslmode=verify-full` to both database URLs so
@@ -277,9 +285,11 @@ the certificate and hostname are verified. The CI service container uses
 | `npm run data:ingest` | Retrieve and verify bulletins; `-- --all-configured` uses all pinned editions. |
 | `npm run data:extract` | Extract the configured monthly and cumulative tables. |
 | `npm run data:import` | Import staging JSON into PostgreSQL. |
-| `python3 scripts/ingest_bulletin.py` | Retrieve one or all pinned editions with hash checks. |
-| `python3 scripts/extract_may_2026_state_table.py` | Extract tables to `data/staging/extractions/`. |
-| `python3 scripts/poppler.py` | Resolver module used by both Python scripts. |
+| `node scripts/run-python.mjs scripts/ingest_bulletin.py [--all-configured]` | Run ingest with the resolved Python interpreter. |
+| `node scripts/run-python.mjs scripts/extract_may_2026_state_table.py` | Run extraction with the resolved Python interpreter. |
+| `node scripts/python_command.mjs` | Resolver module for `PYTHON`, `python3`, `python`, and `py -3`. |
+| `scripts/poppler.py` | Resolver module used by both Python scripts. |
+| `scripts/env_file.py` | Loads repository-root `.env` values for the Python scripts. |
 | `node scripts/migrate.mjs` | Migration runner used by `db:migrate`. |
 | `node scripts/import_data.mjs` | Import runner used by `data:import`. |
 | `node scripts/import_logic.mjs` | Pure reconciliation helpers imported by tests and the importer. |
@@ -308,8 +318,10 @@ curl http://localhost:3000/api/v1/health
 }
 ```
 
-Returns `403 MODE_FORBIDDEN` outside PostgreSQL mode and `503 NOT_READY` when
-the dataset cannot be read.
+Returns `200` with edition and observation counts when the `observations`
+table exists and is readable (counts are `0` on a migrated but empty database).
+Returns `503 NOT_READY` when that table is missing and `403 MODE_FORBIDDEN`
+outside PostgreSQL mode.
 
 ### `GET /summary`
 
@@ -528,12 +540,16 @@ deployments also need a provider-level limit.
 ## Testing
 
 ```bash
-npm test                  # 83 Vitest tests + 6 Node tests
+npm test                  # 83 Vitest tests + 11 Node tests
 npm run test:coverage     # same tests with coverage thresholds
-npm run test:python       # 27 Python tests, 0 skips with Poppler installed
+npm run test:python       # 30 Python tests, 0 skips with Poppler installed
 npx playwright install chromium
 npm run e2e               # 11 Playwright tests against PostgreSQL-mode data
 ```
+
+`npm run e2e` starts the dev server on `127.0.0.1` when none is running (the
+dev server allows that origin in `next.config.ts`); CI runs the same tests
+against the production build.
 
 Coverage is scoped to `src/lib` with thresholds of 52% statements, 49%
 branches, 54% functions, and 53% lines. On a clean checkout the suite measured
@@ -585,7 +601,8 @@ The data comes from the DFPD Foodgrains Bulletin. The NFSA/SCAN
 
 In short: government publication does not by itself grant an open-data licence
 for bulk extraction or redistribution. **Reuse permission from DFPD has not
-been confirmed; export is disabled.** The application shows attribution
+been confirmed; export is disabled.** The footer repeats that notice. The
+application shows attribution
 (“Source: DFPD Foodgrains Bulletin, May–September 2026 editions”) and keeps the
 source URL, page, edition, and SHA-256 with the data.
 

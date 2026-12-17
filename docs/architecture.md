@@ -36,14 +36,17 @@ SHA-256 values.
 | `scripts/import_data.mjs` | Validates staging, computes reconciliation issues, writes PostgreSQL rows idempotently. |
 | `scripts/import_logic.mjs` | Pure helpers for thousandths comparison, rounding severity, and observation keys. |
 | `scripts/poppler.py` | Resolves Poppler `pdftotext`/`pdfinfo` and rejects Xpdf. |
+| `scripts/env_file.py` | Loads repository-root `.env` values for the Python CLI scripts without overriding the environment. |
+| `scripts/run-python.mjs` | Runs Python scripts/modules with the first working interpreter (`PYTHON`, `python3`, `python`, `py -3`). |
+| `scripts/python_command.mjs` | Pure interpreter resolution helpers used by the runner and Node tests. |
 | `scripts/migrate.mjs` | Applies SQL migrations and records applied names. |
 | `scripts/ci/assert-import.mjs` | Asserts edition, observation, geography, null, and issue counts in CI. |
 | `src/app/` | App Router pages and `/api/v1` route handlers. |
 | `src/lib/` | Data access, validation, PostgreSQL queries, API schemas, rate limiting, and metric helpers. |
 | `src/components/` | Tables, notices, and application shell. |
 | `tests/e2e/` | Playwright specs that run against the PostgreSQL-mode app. |
-| `tests_node/` | Node test runner checks for import and reconciliation logic. |
-| `tests_python/` | Python unit tests for retrieval, extraction, and Poppler resolution. |
+| `tests_node/` | Node test runner checks for import, reconciliation, and Python interpreter resolution logic. |
+| `tests_python/` | Python unit tests for retrieval, extraction, Poppler resolution, and `.env` loading. |
 
 ## Data flow
 
@@ -104,6 +107,13 @@ The application validates `PDS_DATA_MODE`, `PDS_ALLOW_EXPORT`, and
 `src/lib/env.ts`. Invalid values stop startup with an error naming the
 variable without printing its value.
 
+`scripts/migrate.mjs` and `scripts/import_data.mjs` read repository-root
+`.env` through `process.loadEnvFile`; the Python CLI scripts call
+`scripts/env_file.py` with the same precedence: variables already present in
+the process environment win over `.env`. The npm `data:ingest`,
+`data:extract`, and `test:python` entries run through `scripts/run-python.mjs`,
+which resolves `PYTHON`, then `python3`, `python`, and `py -3`.
+
 ## HTTP security headers
 
 - `next.config.ts` sets HSTS (`max-age=63072000; includeSubDomains; preload`),
@@ -116,6 +126,9 @@ variable without printing its value.
   (`script-src 'self' 'nonce-…' 'strict-dynamic'`). Inline styles remain
   allowed because the UI and Next.js use style attributes, which nonces do not
   cover. Development adds `'unsafe-eval'` and `ws: wss:` for the dev server.
+- `allowedDevOrigins` in `next.config.ts` permits `127.0.0.1` in development so
+  the local Playwright run can load dev resources; it has no effect on
+  production builds.
 
 ## Rate limiting
 
@@ -139,7 +152,10 @@ Codes are `INVALID_FILTERS` (400), `MODE_FORBIDDEN` (403),
 `EXPORT_DISABLED` / `EXPORT_NOT_ALLOWED` (403), `EXPORT_TOO_LARGE` (413),
 `RATE_LIMITED` (429), `NOT_READY` (503), and `INTERNAL_ERROR` (500).
 `/api/v1/health` wraps the same conditions as
-`{"status":"not-ready", ...}`.
+`{"status":"not-ready", ...}`. In PostgreSQL mode it returns `200` with edition
+and observation counts when the `observations` table is readable (counts can
+be `0` on a migrated but empty database), `503 NOT_READY` when the table is
+missing, and `403 MODE_FORBIDDEN` in other data modes.
 
 ## Related documents
 
