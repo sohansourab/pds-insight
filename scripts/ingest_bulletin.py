@@ -25,6 +25,7 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 if str(REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(REPOSITORY_ROOT))
 
+from scripts.env_file import load_repo_env  # noqa: E402
 from scripts.poppler import resolve_pdfinfo, resolve_pdftotext  # noqa: E402
 
 ALLOWED_HOST = "dfpd.gov.in"
@@ -286,6 +287,7 @@ def retrieve_bulletin(
 
 
 def main(argv: list[str] | None = None) -> int:
+    load_repo_env()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default=os.environ.get("PDS_BULLETIN_URL"))
     parser.add_argument(
