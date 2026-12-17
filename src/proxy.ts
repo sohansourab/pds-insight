@@ -4,8 +4,8 @@ function buildContentSecurityPolicy(nonce: string, isDev: boolean) {
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""}`,
-    // Recharts renders inline style attributes and Next.js injects inline style
-    // tags; nonces do not cover style attributes, so inline styles are required.
+    // The UI and Next.js use inline style attributes; nonces do not cover
+    // style attributes, so inline styles are required.
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "font-src 'self'",
