@@ -19,7 +19,8 @@ single time series.
 
 ## Screenshots
 
-> Add images here after the final UI review. No image files are referenced yet.
+> ![analysis](https://github.com/sohansourab/pds-insight/blob/main/WhatsApp%20Image%202026-12-17%20at%2011.19.04%20AM.jpeg)
+> ![demo](https://github.com/sohansourab/pds-insight/blob/main/WhatsApp%20Image%202026-12-17%20at%2011.19.10%20AM.jpeg)
 
 - **Overview** — edition counts, distribution reconciliation warning, and the
   latest import status.
