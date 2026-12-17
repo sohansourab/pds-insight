@@ -661,21 +661,21 @@ The code license does not cover the DFPD data. See [License](#license).
 
 ## Contributing
 
-Keep changes small and preserve source values, units, windows, and validation
-status. Run `npm run lint`, `npm run typecheck`, `npm test`,
-`npm run test:python`, and `npm run e2e` before opening a pull request. Do not
-commit PDFs, staging extracts, database dumps, or any `.env` file.
+See [CONTRIBUTING.md](./CONTRIBUTING.md) for the short workflow and rules. Do
+not commit PDFs, staging extracts, database dumps, credentials, or any `.env`
+file.
 
 ## Security
 
-Do not open a public issue containing credentials, connection strings, or
-personal data. Report a suspected vulnerability through the repository's
-GitHub issue tracker with a minimal description and ask for a private channel;
-include reproduction steps only after a private channel is established. Never
-commit secrets; use environment variables and the hosting provider's secret
-manager.
+Do not include secrets, credentials, connection strings, or personal data in
+public issues. See [SECURITY.md](./SECURITY.md) for private reporting steps;
+never post vulnerability details or sensitive data in a public issue.
 
 ## License
 
-Code license: to be added (MIT proposed). The DFPD data is not covered by the
-code license.
+The source code in this repository is licensed under the
+[MIT License](./LICENSE), Copyright (c) 2026 Sohan Sourab Koppala. This license
+covers the code only. It does not cover the DFPD Foodgrains Bulletin PDFs,
+extracted data, or other Department of Food and Public Distribution material,
+which remains subject to DFPD's own copyright and reuse terms; see
+[Data licensing and attribution](#data-licensing-and-attribution).
