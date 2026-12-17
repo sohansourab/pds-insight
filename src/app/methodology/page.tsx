@@ -115,11 +115,11 @@ export default function MethodologyPage() {
       </section>
 
       <section className="notice-card">
-        <strong>Reuse status: permission requested</strong>
+        <strong>Reuse status: not confirmed</strong>
         <p>
-          Source attribution is shown in the footer. Reuse permission has been
-          requested from DFPD; exports remain disabled until applicable terms are
-          confirmed by an authorized human.
+          Source attribution is shown in the footer. Reuse permission from DFPD
+          has not been confirmed; exports remain disabled until applicable terms
+          are confirmed by an authorized human.
         </p>
       </section>
 

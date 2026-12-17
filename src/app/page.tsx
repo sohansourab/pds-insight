@@ -223,7 +223,7 @@ function PostgresOverview({
           </p>
         </article>
         <article className="notice-card">
-          <strong>Reuse permission requested</strong>
+          <strong>Reuse permission not confirmed</strong>
           <p>
             Source attribution is shown in the footer. Exports are disabled
             until DFPD reuse terms are confirmed.

@@ -96,7 +96,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <footer className="site-footer">
             <span>
               Source: DFPD Foodgrains Bulletin, May–September 2026 editions.
-              Reuse permission requested from DFPD; export disabled.
+              Reuse permission from DFPD has not been confirmed; export is disabled.
             </span>
             <a href="https://dfpd.gov.in/WriteReadData/FoodBulletinUploadDocuments/8e362a0a-a5b9-45e1-9956-131f4a9c8755_Foodgrains%20Bulletin%20For%20May,%202026.pdf">
               May 2026 DFPD source bulletin

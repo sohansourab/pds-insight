@@ -20,7 +20,7 @@ test("overview summarises five ingested editions and the distribution flag", asy
   })).toBeVisible();
   await expect(page.getByRole("row", { name: /May 2026/ })).toBeVisible();
   await expect(page.getByText(
-    "Reuse permission requested from DFPD; export disabled.",
+    "Reuse permission from DFPD has not been confirmed; export is disabled.",
   )).toBeVisible();
 });
 

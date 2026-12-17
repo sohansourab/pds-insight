@@ -343,7 +343,7 @@ export default async function DataQualityPage() {
               <p className="eyebrow">Source provenance</p>
               <h2>Pinned editions and checksums</h2>
             </div>
-            <span className="period-chip">Reuse permission requested</span>
+            <span className="period-chip">Reuse permission not confirmed</span>
           </div>
           <div className="table-wrap">
             <table>
