@@ -542,7 +542,7 @@ deployments also need a provider-level limit.
 ```bash
 npm test                  # 83 Vitest tests + 11 Node tests
 npm run test:coverage     # same tests with coverage thresholds
-npm run test:python       # 30 Python tests, 0 skips with Poppler installed
+npm run test:python       # 33 Python tests, 0 skips with Poppler installed
 npx playwright install chromium
 npm run e2e               # 11 Playwright tests against PostgreSQL-mode data
 ```

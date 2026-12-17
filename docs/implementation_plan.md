@@ -113,7 +113,7 @@ PostgreSQL 18.7 against a fresh clone:
 - `npm run lint` — passed.
 - `npm run typecheck` — passed.
 - `npm test` — 83 Vitest tests and 11 Node tests passed.
-- `npm run test:python` — 30 Python tests passed, no skips.
+- `npm run test:python` — 33 Python tests passed, no skips.
 - `npm run build` — production standalone build succeeded.
 - `npm run e2e` — all 11 Playwright tests passed against the production build,
   covering overview, explorer search/sort, the 36 rows plus total, the
