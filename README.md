@@ -156,7 +156,7 @@ Versions are read from `package.json`:
 | Layer | Technology |
 |---|---|
 | Runtime | Node.js `>=22 <23` |
-| Framework | Next.js 16.5.1 (App Router, standalone output) |
+| Framework | Next.js 16.5.1 (App Router; standalone for Docker/local, Vercel-managed output on Vercel) |
 | UI | React 19.3.1, React DOM 19.3.1, Tailwind CSS 4.3.5 |
 | Language | TypeScript 6.0.3 |
 | Validation | Zod 4.6.7 |
@@ -251,8 +251,8 @@ its observation API and export are disabled. It is not part of the quick start.
 
 | Name | Required | Example placeholder | Description |
 |---|---|---|---|
-| `DATABASE_URL` | Yes in `postgres` mode | `postgresql://pds_user:replace-me@localhost:5432/pds_insight` | Connection string used by migrations, import, and runtime. |
-| `DATABASE_URL_POOLED` | No | `postgresql://pds_user:replace-me@pooler.example.com:5432/pds_insight` | Preferred runtime connection when set. |
+| `DATABASE_URL` | Yes in `postgres` mode | `postgresql://pds_user:replace-me@localhost:5432/pds_insight` | Connection string used by migrations and import; fallback runtime connection when `DATABASE_URL_POOLED` is unset. |
+| `DATABASE_URL_POOLED` | No | `postgresql://pds_user:replace-me@pooler.example.com:5432/pds_insight` | Preferred runtime connection when set (API and server components). |
 | `PDS_DATA_MODE` | No (default `postgres`) | `postgres` | `postgres`, `demo`, or legacy `local-review`. |
 | `PDS_ALLOW_EXPORT` | No (default `false`) | `false` | Must remain `false` until reuse permission is confirmed. |
 | `PDS_REUSE_PERMISSION_CONFIRMED` | No (default `false`) | `false` | Second gate for the export endpoint. |
@@ -272,11 +272,11 @@ the certificate and hostname are verified. The CI service container uses
 | Command | Purpose |
 |---|---|
 | `npm run dev` | Start the Next.js development server. |
-| `npm run build` | Build the standalone production output. |
+| `npm run build` | Build production output (standalone unless `VERCEL` is set). |
 | `npm run start` | Prepare and start the standalone server after a build. |
 | `npm run lint` | Run ESLint. |
 | `npm run typecheck` | Run `tsc --noEmit`. |
-| `npm test` | Run Vitest and the Node import tests. |
+| `npm test` | Run Vitest and the Node tests. |
 | `npm run test:coverage` | Run the same tests with V8 coverage thresholds. |
 | `npm run test:watch` | Run Vitest in watch mode. |
 | `npm run test:python` | Run the Python unit tests. |
@@ -294,6 +294,7 @@ the certificate and hostname are verified. The CI service container uses
 | `node scripts/import_data.mjs` | Import runner used by `data:import`. |
 | `node scripts/import_logic.mjs` | Pure reconciliation helpers imported by tests and the importer. |
 | `node scripts/prepare-standalone.mjs` | Copies static assets into the standalone build. |
+| `node scripts/smoke_check.mjs <base-url>` | Smoke-check every page and `/api/v1` route: status codes, pinned counts, no demo strings, nonce CSP, static API CSP, HSTS, and other security headers. |
 | `node scripts/ci/assert-import.mjs` | Prints and asserts CI import counts. |
 
 ## API reference
@@ -540,7 +541,7 @@ deployments also need a provider-level limit.
 ## Testing
 
 ```bash
-npm test                  # 83 Vitest tests + 11 Node tests
+npm test                  # 83 Vitest tests + 17 Node tests
 npm run test:coverage     # same tests with coverage thresholds
 npm run test:python       # 33 Python tests, 0 skips with Poppler installed
 npx playwright install chromium
@@ -570,18 +571,27 @@ The workflow does not deploy and does not access production secrets.
 
 ## Deployment
 
-**Status: in progress — not deployed.**
+**Status: not deployed.** Intended target: Vercel for the Next.js app and Neon
+for PostgreSQL. The production server needs only Node.js 22 and PostgreSQL;
+Python and Poppler are used only for ingestion, extraction, and tests, never
+during the Vercel build. Migrations and imports run against the **direct** Neon
+URL from your machine or CI; the Vercel runtime uses `DATABASE_URL_POOLED`.
+Both Neon URLs must include `sslmode=verify-full`.
 
-Intended target: Vercel for the Next.js standalone app and Neon for
-PostgreSQL. Intended steps:
+Manual steps (details and the environment-variable table are in
+[`docs/deployment.md`](./docs/deployment.md)):
 
-1. Create a Neon database and a least-privilege role.
-2. Set `DATABASE_URL` and `DATABASE_URL_POOLED` with `sslmode=verify-full`.
-3. Run `npm run db:migrate` as a release step with a backup and rollback plan.
-4. Run the ingest, extract, and import steps once against the target database.
-5. Deploy the app with `PDS_DATA_MODE=postgres` and both export flags `false`.
-6. Smoke-test `/api/v1/health` and the five UI routes.
-7. Add a provider-level rate limit and verify the security headers.
+1. Create the Neon database and copy the pooled and direct URLs.
+2. From a local clone with `DATABASE_URL` set to the direct URL, run
+   `npm run db:migrate`, `npm run data:ingest -- --all-configured`,
+   `npm run data:extract`, and `npm run data:import`.
+3. Import the GitHub repository in Vercel, keep the Next.js preset and Node.js
+   22.x, and set `DATABASE_URL_POOLED`, `PDS_DATA_MODE=postgres`,
+   `PDS_ALLOW_EXPORT=false`, and `PDS_REUSE_PERMISSION_CONFIRMED=false`.
+4. Deploy, then check `GET /api/v1/health` and run
+   `node scripts/smoke_check.mjs https://<deployment>`.
+5. Add provider-level rate limiting (the app limiter is per server instance)
+   and verify the security headers.
 
 See [`docs/deployment.md`](./docs/deployment.md) for the current constraints and
 readiness checklist.

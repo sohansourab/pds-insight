@@ -108,9 +108,12 @@ function getPool(): Pool {
 
   globalForPool.pdsPool ??= new Pool({
     connectionString,
+    // Serverless-friendly: a small per-instance ceiling, short connect and
+    // idle timeouts, and no idle sockets keeping the event loop alive.
     max: 5,
     connectionTimeoutMillis: 3_000,
     idleTimeoutMillis: 10_000,
+    allowExitOnIdle: true,
   });
   return globalForPool.pdsPool;
 }

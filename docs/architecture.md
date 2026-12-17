@@ -2,7 +2,7 @@
 
 This document describes the implemented data flow, database shape, data modes,
 and request controls. It reflects the code in `scripts/`, `db/migrations/`,
-`src/lib/`, and `src/app/` as of 2026-12-16.
+`src/lib/`, and `src/app/` as of 2026-12-17.
 
 ## System diagram
 
@@ -40,12 +40,14 @@ SHA-256 values.
 | `scripts/run-python.mjs` | Runs Python scripts/modules with the first working interpreter (`PYTHON`, `python3`, `python`, `py -3`). |
 | `scripts/python_command.mjs` | Pure interpreter resolution helpers used by the runner and Node tests. |
 | `scripts/migrate.mjs` | Applies SQL migrations and records applied names. |
+| `scripts/smoke_check.mjs` | Post-deploy smoke check for pages, APIs, counts, demo strings, and security headers. |
 | `scripts/ci/assert-import.mjs` | Asserts edition, observation, geography, null, and issue counts in CI. |
+| `src/instrumentation.ts` | Runs startup environment validation (Zod) and exits with code 1 on failure. |
 | `src/app/` | App Router pages and `/api/v1` route handlers. |
 | `src/lib/` | Data access, validation, PostgreSQL queries, API schemas, rate limiting, and metric helpers. |
 | `src/components/` | Tables, notices, and application shell. |
 | `tests/e2e/` | Playwright specs that run against the PostgreSQL-mode app. |
-| `tests_node/` | Node test runner checks for import, reconciliation, and Python interpreter resolution logic. |
+| `tests_node/` | Node test runner checks for import, reconciliation, Python interpreter resolution, and the smoke check. |
 | `tests_python/` | Python unit tests for retrieval, extraction, Poppler resolution, and `.env` loading. |
 
 ## Data flow
@@ -66,7 +68,10 @@ SHA-256 values.
    produces the same counts and checksums (asserted in CI).
 4. **Serve.** Server components in `src/lib/postgres-ui.ts` read through a
    shared `pg` pool. `/api/v1` handlers validate filters with Zod, return typed
-   JSON errors, and apply the rate limit described below.
+   JSON errors, and apply the rate limit described below. The pool reads
+   `DATABASE_URL_POOLED` first and falls back to `DATABASE_URL`, with `max: 5`,
+   `connectionTimeoutMillis: 3_000`, `idleTimeoutMillis: 10_000`, and
+   `allowExitOnIdle: true`.
 
 ## Database overview
 
@@ -104,8 +109,9 @@ Key constraints:
 
 The application validates `PDS_DATA_MODE`, `PDS_ALLOW_EXPORT`, and
 `PDS_REUSE_PERMISSION_CONFIRMED` at startup through
-`src/lib/env.ts`. Invalid values stop startup with an error naming the
-variable without printing its value.
+`src/lib/env.ts`. Invalid or missing values make `src/instrumentation.ts` print
+a clear error naming the variable (never its value) and exit with code 1
+before serving requests.
 
 `scripts/migrate.mjs` and `scripts/import_data.mjs` read repository-root
 `.env` through `process.loadEnvFile`; the Python CLI scripts call
@@ -156,6 +162,15 @@ Codes are `INVALID_FILTERS` (400), `MODE_FORBIDDEN` (403),
 and observation counts when the `observations` table is readable (counts can
 be `0` on a migrated but empty database), `503 NOT_READY` when the table is
 missing, and `403 MODE_FORBIDDEN` in other data modes.
+
+## Runtime packaging
+
+`next.config.ts` sets `output: "standalone"` only when `VERCEL` is unset, so
+Docker and local `npm start` use `.next/standalone/server.js` while Vercel
+builds use its own output. The runtime imports no Python or Poppler scripts
+and runs no ingest/extract/import code. A local build copies a root `.env` into
+`.next/standalone/.env`; `.dockerignore` excludes `.env` from the Docker build
+context.
 
 ## Related documents
 

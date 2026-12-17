@@ -1,7 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  output: "standalone",
+  // Vercel manages its own build output and ignores standalone output; keep
+  // standalone for the Docker image and local production runs. Vercel sets
+  // VERCEL=1 during builds.
+  output: process.env.VERCEL ? undefined : "standalone",
   poweredByHeader: false,
   reactStrictMode: true,
   // Local Playwright runs the dev server on 127.0.0.1; Next.js treats that as a
