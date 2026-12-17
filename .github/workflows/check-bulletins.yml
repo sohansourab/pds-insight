@@ -1,0 +1,41 @@
+name: Check DFPD bulletins
+
+on:
+  schedule:
+    # Weekly on Monday at 03:17 UTC.
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-bulletins
+  cancel-in-progress: false
+
+env:
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  check:
+    name: Verify pinned editions and listing
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      # Re-downloads the pinned PDFs and verifies exact byte count and SHA-256.
+      # Network errors retry up to three times; hash/size mismatches are never
+      # retried. Fetches the DFPD listing and fails if a newer edition is not
+      # in config/editions.json or a pinned URL changed. No database access,
+      # imports, deployment, or repository write happens here.
+      - name: Check pinned PDFs and DFPD listing
+        run: python3 scripts/check_bulletins.py

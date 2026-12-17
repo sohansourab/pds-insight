@@ -25,6 +25,14 @@ inspected independently. No step redistributes source PDFs: `data/` is
 git-ignored, and CI downloads pinned bulletins into a cache keyed by their
 SHA-256 values.
 
+A separate read-only check, `scripts/check_bulletins.py`, runs weekly and on
+manual dispatch through `.github/workflows/check-bulletins.yml`. It re-downloads
+each pinned PDF and verifies exact bytes and SHA-256, then fetches the DFPD
+Food Grain Bulletin listing to detect changed URLs, missing pinned editions, or
+newer unconfigured editions. It touches no database, performs no import, uses
+no secrets, and fails clearly on any mismatch or new edition. Network errors
+retry up to three times; byte-count and SHA-256 mismatches are never retried.
+
 ## Folder map
 
 | Path | Purpose |
@@ -32,6 +40,7 @@ SHA-256 values.
 | `config/editions.json` | Pinned edition metadata: source URL, SHA-256, byte count, table pages, expected rows and units. |
 | `db/migrations/` | Transactional SQL migrations applied by `scripts/migrate.mjs`. |
 | `scripts/ingest_bulletin.py` | Retrieves or reuses a pinned PDF, verifies size and hash, writes a retrieval report. |
+| `scripts/check_bulletins.py` | Re-downloads pinned PDFs to verify size/hash and checks the DFPD listing for URL changes or new editions without importing. |
 | `scripts/extract_state_tables.py` | Extracts the monthly and cumulative State/UT tables to staging JSON. |
 | `scripts/import_data.mjs` | Validates staging, computes reconciliation issues, writes PostgreSQL rows idempotently. |
 | `scripts/import_logic.mjs` | Pure helpers for thousandths comparison, rounding severity, and observation keys. |
@@ -48,7 +57,7 @@ SHA-256 values.
 | `src/components/` | Tables, notices, and application shell. |
 | `tests/e2e/` | Playwright specs that run against the PostgreSQL-mode app. |
 | `tests_node/` | Node test runner checks for import, reconciliation, Python interpreter resolution, and the smoke check. |
-| `tests_python/` | Python unit tests for retrieval, extraction, Poppler resolution, and `.env` loading. |
+| `tests_python/` | Python unit tests for retrieval, bulletin checking, extraction, Poppler resolution, and `.env` loading. |
 
 ## Data flow
 

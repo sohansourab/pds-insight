@@ -29,6 +29,13 @@ validated on a live target.
   second import that must not change the snapshot. The `e2e` job rebuilds the
   dataset, builds the production app, and runs Playwright. CI does not deploy
   and does not access production secrets.
+- A separate scheduled workflow (`.github/workflows/check-bulletins.yml`) runs
+  weekly and on manual dispatch. It re-downloads each pinned PDF and verifies
+  its exact byte count and SHA-256, then checks the DFPD Food Grain Bulletin
+  listing for changed URLs, missing pinned editions, or newer unconfigured
+  editions. It uses only `contents: read`, no secrets, no database, and no
+  import. Network errors retry up to three times; byte/hash mismatches fail
+  immediately and are never retried.
 
 ## Known limitations before public release
 
@@ -236,6 +243,20 @@ push and pull request to `main`:
 - **audit** — `npm audit --audit-level=high`.
 
 CI does not deploy or access production secrets.
+
+A separate scheduled workflow
+(`.github/workflows/check-bulletins.yml`) runs Mondays at 03:17 UTC and on
+manual `workflow_dispatch`. It runs `python3 scripts/check_bulletins.py` with
+read-only repository permissions and no secrets, database, or import. The
+script re-downloads every pinned PDF, verifies exact bytes and SHA-256, and
+posts to the DFPD Food Grain Bulletin listing to detect changed URLs, missing
+pinned editions, and newer editions not in `config/editions.json`. A mismatch
+or new edition fails the run with a clear message; there is no auto-import. If
+`dfpd.gov.in` is unreachable, retryable network errors are attempted three
+times and then reported as a failure; byte-count or SHA-256 mismatches are
+never retried. As of 2026-12-17, October 2026 is listed by DFPD but is not
+pinned, so the job fails reporting that unconfigured edition until it is
+reviewed and added to the config.
 
 ## Readiness checklist
 

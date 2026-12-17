@@ -18,6 +18,7 @@
     "test:watch": "vitest",
     "e2e": "playwright test",
     "db:migrate": "node scripts/migrate.mjs",
+    "data:check": "node scripts/run-python.mjs scripts/check_bulletins.py",
     "data:ingest": "node scripts/run-python.mjs scripts/ingest_bulletin.py",
     "data:extract": "node scripts/run-python.mjs scripts/extract_state_tables.py",
     "data:import": "node scripts/import_data.mjs"

@@ -77,6 +77,29 @@ re-verified before reuse. Network failures retry up to three times; a hash or
 size mismatch is never retried. The PDFs and extracted values are not committed
 to Git, and CI caches only the verified raw PDFs.
 
+### Scheduled bulletin check
+
+[`.github/workflows/check-bulletins.yml`](./.github/workflows/check-bulletins.yml)
+runs weekly (Mondays at 03:17 UTC) and on manual `workflow_dispatch`. It has
+read-only repository permissions, uses no secrets, and does not touch the
+database, import data, or deploy anything. `scripts/check_bulletins.py`
+(also available as `npm run data:check`):
+
+- re-downloads every pinned PDF in `config/editions.json` and verifies its
+  exact byte count and SHA-256 (`PDS_DATA_DIR` and cached PDFs are not used);
+- posts to DFPD's Food Grain Bulletin listing (`SelectCategory=5`,
+  `languageId=1`), confirms each pinned edition is still listed at the same
+  URL, and reports newer listing editions missing from the config;
+- exits non-zero with a clear message on a byte/SHA-256 mismatch, a changed or
+  missing pinned listing, an unconfigured edition within or after the pinned
+  range, or an unreachable listing.
+
+Network errors retry up to three attempts; byte-count or SHA-256 mismatches fail
+immediately and are never retried. On 2026-12-17 the listing returned 142
+entries and showed October 2026 (uploaded 13 Nov 2026) as newer than the pinned
+May-September 2026 set, so the check reports October 2026 as not in config and
+fails until an edition is reviewed and pinned.
+
 ### Units, windows, and blanks
 
 - All quantities are **thousand tons**, exactly as printed.
@@ -282,9 +305,11 @@ the certificate and hostname are verified. The CI service container uses
 | `npm run test:python` | Run the Python unit tests. |
 | `npm run e2e` | Run Playwright against the configured PostgreSQL data. |
 | `npm run db:migrate` | Apply pending SQL migrations. |
+| `npm run data:check` | Re-download pinned PDFs (size + SHA-256) and check the DFPD listing for URL changes or new editions; no database or import. |
 | `npm run data:ingest` | Retrieve and verify bulletins; `-- --all-configured` uses all pinned editions. |
 | `npm run data:extract` | Extract the configured monthly and cumulative tables. |
 | `npm run data:import` | Import staging JSON into PostgreSQL. |
+| `node scripts/run-python.mjs scripts/check_bulletins.py` | Run the bulletin availability check with the resolved Python interpreter. |
 | `node scripts/run-python.mjs scripts/ingest_bulletin.py [--all-configured]` | Run ingest with the resolved Python interpreter. |
 | `node scripts/run-python.mjs scripts/extract_state_tables.py` | Run extraction with the resolved Python interpreter. |
 | `node scripts/python_command.mjs` | Resolver module for `PYTHON`, `python3`, `python`, and `py -3`. |
@@ -543,7 +568,7 @@ deployments also need a provider-level limit.
 ```bash
 npm test                  # 83 Vitest tests + 17 Node tests
 npm run test:coverage     # same tests with coverage thresholds
-npm run test:python       # 33 Python tests, 0 skips with Poppler installed
+npm run test:python       # 50 Python tests, 0 skips with Poppler installed
 npx playwright install chromium
 npm run e2e               # 11 Playwright tests against PostgreSQL-mode data
 ```
@@ -568,6 +593,13 @@ CI in [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) runs four jobs:
 - **audit** — `npm audit --audit-level=high`.
 
 The workflow does not deploy and does not access production secrets.
+
+The separate weekly source check in
+[`.github/workflows/check-bulletins.yml`](./.github/workflows/check-bulletins.yml)
+re-downloads the pinned PDFs, verifies their byte counts and SHA-256, and checks
+the DFPD listing for changed URLs or new unconfigured editions. It uses no
+secrets and performs no import or deployment; a new edition such as October 2026
+fails the check until it is reviewed and added to `config/editions.json`.
 
 ## Deployment
 

@@ -141,6 +141,20 @@ available.
   <https://dfpd.gov.in/home/FoodGrainArchive?language=1> lists February 2024
   and older editions, but its download cells were blank during this check.
   Neither archive provided a retrievable earlier edition for table comparison.
+- **DFPD Food Grain Bulletin listing endpoint (retrieved 2026-12-17):** The
+  current official listing is served as an HTML table by
+  `POST https://dfpd.gov.in/Home/SelectCategoryData` with form fields
+  `SelectCategory=5` (category "Food Grain Bulletin" from
+  `/Home/BindCategryReport?languageId=1`) and `languageId=1`. The response
+  listed 142 bulletin entries, newest first. The newest entry was October 2026,
+  uploaded 13 Nov 2026, at
+  <https://dfpd.gov.in/WriteReadData/FoodBulletinUploadDocuments/1b5db9b4-ca3d-4a80-b41c-74d4a8f93560_Food%20Bulletin%20For%20October,%202026.pdf>.
+  The May-September 2026 entries matched the URLs pinned in
+  `config/editions.json`; older entries included April 2026 back to 2015, with
+  two May 2015 entries (one labelled Corrigendum). The listing reports title,
+  upload date, and PDF link but no checksum. October 2026 was not downloaded or
+  inspected; `scripts/check_bulletins.py` reports it as an unconfigured new
+  edition and fails until it is reviewed and pinned.
 - **Later-edition retrieval failure:** The NFSA bulletin page still identifies
   August 2026 as its latest edition and links
   <https://nfsa.gov.in/documents/Foodgrains_Bulletin_August_2026.pdf>. That
